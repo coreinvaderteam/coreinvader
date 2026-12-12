@@ -187,6 +187,8 @@ function showToast(message, type = 'info') {
     }, 3500);
 }
 
+const OFFICIAL_APP_LOGO_URL = 'https://raw.githubusercontent.com/takerfifero-ui/coreinvader/refs/heads/main/Emblema%20ne%C3%B3n%20del%20invasor%20encapuchado.png';
+
 // ---- NAVEGACIÓN ENTRE SECCIONES ----
 function showSection(section) {
     currentSection = section;
@@ -208,7 +210,7 @@ function showSection(section) {
         target.classList.remove('section-hidden');
     }
 
-    // Actualizar botones de navegación
+    // Actualizar botones de navegación superior
     document.querySelectorAll('.nav-link-btn').forEach(btn => {
         btn.classList.remove('active');
         if (btn.getAttribute('data-section') === section) {
@@ -216,11 +218,22 @@ function showSection(section) {
         }
     });
 
+    // Actualizar botones de navegación inferior móvil
+    const bnavMap = {
+        inicio: 'inicio',
+        noticias: 'noticias',
+        torneo: 'torneos',
+        historial: 'torneos',
+        'torneo-detalle': 'torneos',
+        chat: 'chat'
+    };
+    const activeBnav = bnavMap[section] || '';
+    document.querySelectorAll('.bottom-nav-btn').forEach(b => {
+        b.classList.toggle('active', b.getAttribute('data-bnav') === activeBnav);
+    });
+
     // Cerrar menú móvil
-    const navLinks = document.getElementById('navLinks');
-    if (navLinks) navLinks.classList.remove('open');
-    const hamburger = document.getElementById('hamburger');
-    if (hamburger) hamburger.classList.remove('active');
+    closeMobileMenu();
 
     // Subir el scroll
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -241,8 +254,32 @@ function showSection(section) {
 function toggleMenu() {
     const nav = document.getElementById('navLinks');
     const btn = document.getElementById('hamburger');
-    if (nav) nav.classList.toggle('open');
-    if (btn) btn.classList.toggle('active');
+    const backdrop = document.getElementById('mobileNavBackdrop');
+    const isOpening = nav ? !nav.classList.contains('open') : false;
+    if (nav) nav.classList.toggle('open', isOpening);
+    if (btn) btn.classList.toggle('active', isOpening);
+    if (backdrop) backdrop.classList.toggle('open', isOpening);
+}
+
+function closeMobileMenu() {
+    const nav = document.getElementById('navLinks');
+    if (nav) nav.classList.remove('open');
+    const hamburger = document.getElementById('hamburger');
+    if (hamburger) hamburger.classList.remove('active');
+    const backdrop = document.getElementById('mobileNavBackdrop');
+    if (backdrop) backdrop.classList.remove('open');
+}
+
+function handleBottomNav(section) {
+    closeMobileMenu();
+    showSection(section);
+}
+
+function openTorneosFromBottomNav() {
+    closeMobileMenu();
+    const navTorneo = document.getElementById('navTorneo');
+    const hasOpenTorneo = navTorneo && navTorneo.style.display !== 'none';
+    showSection(hasOpenTorneo ? 'torneo' : 'historial');
 }
 
 // ---- DATOS INICIALES Y SINCRONIZACIÓN DE TORNEO ----
@@ -270,12 +307,13 @@ function loadInitialData() {
                 const tag = document.getElementById('heroTagline');
                 if (tag) tag.textContent = config.heroTagline;
             }
-            if (config.logoURL) {
-                const emblem = document.getElementById('heroEmblemImg');
-                if (emblem) emblem.src = config.logoURL;
-                const navLogo = document.getElementById('navLogoImg');
-                if (navLogo) navLogo.src = config.logoURL;
-            }
+            const resolvedLogo = (config.logoURL && config.logoURL.indexOf('Emblema%20c%C3%B3smico') === -1)
+                ? config.logoURL
+                : OFFICIAL_APP_LOGO_URL;
+            const emblem = document.getElementById('heroEmblemImg');
+            if (emblem) emblem.src = resolvedLogo;
+            const navLogo = document.getElementById('navLogoImg');
+            if (navLogo) navLogo.src = resolvedLogo;
             if (config.bannerURL) {
                 const img = document.getElementById('heroBannerImg');
                 if (img) img.src = config.bannerURL;
@@ -1541,9 +1579,20 @@ function sendChat() {
     const avatars = ['⚔️', '🛡️', '🗡️', '🔮', '🏹', '💚', '🎮', '👾', '🐉', '⭐'];
     const avatar = avatars[Math.floor(Math.random() * avatars.length)];
 
-    const senderEmail = currentUser ? currentUser.email : '';
+    const senderEmail = (currentUser && currentUser.email) || (adminInfo && adminInfo.email) || '';
+    if (!senderEmail) {
+        showToast('Debes iniciar sesión como usuario registrado para chatear', 'error');
+        openUserAuthModal(() => loadChat());
+        return;
+    }
+
     google.script.run
-        .withSuccessHandler(() => {
+        .withSuccessHandler(r => {
+            if (r && r.success === false) {
+                showToast(r.message || 'Debes iniciar sesión para chatear', 'error');
+                openUserAuthModal(() => loadChat());
+                return;
+            }
             document.getElementById('chatInput').value = '';
             loadChat();
         })
@@ -1581,6 +1630,7 @@ function loginAdmin() {
                 isAdmin = true;
                 adminRol = r.rol || 'admin';
                 adminInfo = r;
+                if (r.user) saveUserSession(r.user);
                 closeLoginModal();
                 showToast(`¡Bienvenido ${adminRol === 'moderador' ? 'Moderador' : 'Administrador'} ${r.nombre}!`, 'success');
                 showSection('admin');
@@ -1598,13 +1648,13 @@ function logoutAdmin() {
     isAdmin = false;
     adminInfo = null;
     adminRol = 'admin';
-    showToast('Has cerrado sesión', 'info');
+    showToast('Has cerrado sesión de administración', 'info');
     showSection('inicio');
 }
 
 // ---- ADMIN TABS ----
 function showAdminTab(tabId, btn) {
-    if (adminRol === 'moderador' && (tabId === 'admin-moderadores' || tabId === 'admin-config')) {
+    if (adminRol === 'moderador' && (tabId === 'admin-moderadores' || tabId === 'admin-notificaciones' || tabId === 'admin-config')) {
         showToast('Solo el Administrador principal tiene acceso a esta sección', 'error');
         return;
     }
@@ -1620,6 +1670,7 @@ function showAdminTab(tabId, btn) {
     else if (tabId === 'admin-banners') loadAdminBanners();
     else if (tabId === 'admin-clan') loadAdminClan();
     else if (tabId === 'admin-moderadores') loadAdminModeradores();
+    else if (tabId === 'admin-notificaciones') loadAdminNotificaciones();
     else if (tabId === 'admin-config') loadAdminConfig();
 }
 
@@ -2226,53 +2277,126 @@ function closeEditModal() {
     if (m) m.classList.remove('active');
 }
 
-// ---- ADMIN: MODERADORES ----
+// ---- ADMIN: GESTIÓN UNIFICADA DE USUARIOS Y ROLES ----
+let _adminUsersCache = [];
+
 function loadAdminModeradores() {
     google.script.run
         .withSuccessHandler(users => {
-            const container = document.getElementById('adminModeradoresList');
-            if (!container) return;
-            if (!users || users.length === 0) {
-                container.innerHTML = '<p class="text-muted">No hay usuarios registrados.</p>';
-                return;
-            }
-            container.innerHTML = `
-        <table class="admin-table">
-          <thead>
-            <tr><th>Usuario</th><th>Nombre</th><th>Rol</th><th>Registrado</th><th>Acción</th></tr>
-          </thead>
-          <tbody>
-            ${users.map(u => {
-                const rolBadge = u.rol === 'admin'
-                    ? '<span class="badge-role badge-role-admin">Admin</span>'
-                    : '<span class="badge-role badge-role-mod">Moderador</span>';
-                const canDelete = u.email !== 'admin';
-                return `
-              <tr>
-                <td style="font-weight:700;color:var(--text-primary);">${escapeHtml(u.email)}</td>
-                <td>${escapeHtml(u.nombre)}</td>
-                <td>${rolBadge}</td>
-                <td style="font-size:0.8rem;">${u.fechaRegistro || '-'}</td>
-                <td>
-                  ${canDelete ? `<button type="button" class="btn btn-sm btn-danger" onclick="eliminarUsuarioAdmin('${escapeHtml(u.email)}')">🗑️ Eliminar</button>` : '<span class="text-muted" style="font-size:0.8rem;">Principal</span>'}
-                </td>
-              </tr>`;
-            }).join('')}
-          </tbody>
-        </table>`;
+            _adminUsersCache = Array.isArray(users) ? users : [];
+            renderAdminUsersTable(_adminUsersCache);
         })
         .withFailureHandler(e => showToast('Error: ' + e.message, 'error'))
         .getUsuariosAdmin();
 }
 
+function filterAdminUsersList() {
+    const qEl = document.getElementById('adminUserSearch');
+    const q = qEl ? qEl.value.trim().toLowerCase() : '';
+    if (!q) {
+        renderAdminUsersTable(_adminUsersCache);
+        return;
+    }
+    const filtered = _adminUsersCache.filter(u =>
+        (u.email && u.email.toLowerCase().includes(q)) ||
+        (u.nombre && u.nombre.toLowerCase().includes(q)) ||
+        (u.nick && u.nick.toLowerCase().includes(q)) ||
+        (u.rol && u.rol.toLowerCase().includes(q))
+    );
+    renderAdminUsersTable(filtered);
+}
+
+function renderAdminUsersTable(users) {
+    const container = document.getElementById('adminModeradoresList');
+    if (!container) return;
+    if (!users || users.length === 0) {
+        container.innerHTML = '<p class="text-muted">No hay usuarios registrados.</p>';
+        return;
+    }
+    container.innerHTML = `
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th>Usuario / Correo</th>
+              <th>Nombre / Nick</th>
+              <th>Método</th>
+              <th>Asignar Rol</th>
+              <th>Acción</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${users.map(u => {
+                const isMainAdmin = u.email === 'admin';
+                const rol = u.rol || 'usuario';
+                const metodoLabel = u.metodoAuth === 'google' ? '🔵 Google' : '📧 Correo';
+                return `
+              <tr>
+                <td>
+                  <div style="font-weight:700;color:var(--text-primary);word-break:break-all;">${escapeHtml(u.email)}</div>
+                  <div style="font-size:0.75rem;color:var(--text-muted);">${escapeHtml(u.telefono || 'Sin WhatsApp')}</div>
+                </td>
+                <td>
+                  <div style="font-weight:600;">${escapeHtml(u.nombre || '-')}</div>
+                  <div style="font-size:0.78rem;color:var(--cyan-neon);">🎮 ${escapeHtml(u.nick || '-')}</div>
+                </td>
+                <td style="font-size:0.8rem;white-space:nowrap;">${metodoLabel}</td>
+                <td>
+                  ${isMainAdmin
+                    ? '<span class="badge-role badge-role-admin">👑 Admin Principal</span>'
+                    : `<select class="role-select" onchange="cambiarRolUsuarioAdmin('${escapeHtml(u.email)}', this.value)">
+                         <option value="usuario" ${rol === 'usuario' ? 'selected' : ''}>👤 Usuario</option>
+                         <option value="moderador" ${rol === 'moderador' ? 'selected' : ''}>🛡️ Moderador</option>
+                         <option value="admin" ${rol === 'admin' ? 'selected' : ''}>👑 Admin</option>
+                       </select>`}
+                </td>
+                <td>
+                  ${isMainAdmin
+                    ? '<span class="text-muted" style="font-size:0.8rem;">Protegido</span>'
+                    : `<button type="button" class="btn btn-sm btn-danger" onclick="eliminarUsuarioAdmin('${escapeHtml(u.email)}')">🗑️</button>`}
+                </td>
+              </tr>`;
+            }).join('')}
+          </tbody>
+        </table>`;
+}
+
+function cambiarRolUsuarioAdmin(email, nuevoRol) {
+    showToast(`Actualizando rol de ${email}...`, 'info');
+    google.script.run
+        .withSuccessHandler(r => {
+            if (r && r.success) {
+                showToast(`Rol actualizado a "${nuevoRol}" para ${email}`, 'success');
+                _adminUsersCache.forEach(u => {
+                    if (u.email === email) u.rol = nuevoRol;
+                });
+                if (currentUser && currentUser.email === email) {
+                    currentUser.rol = nuevoRol;
+                    saveUserSession(currentUser);
+                }
+            } else {
+                showToast((r && r.message) || 'No se pudo cambiar el rol', 'error');
+                loadAdminModeradores();
+            }
+        })
+        .withFailureHandler(e => {
+            showToast('Error: ' + e.message, 'error');
+            loadAdminModeradores();
+        })
+        .cambiarRolUsuario(email, nuevoRol);
+}
+
 function crearUsuarioModerador() {
     const email = document.getElementById('modEmail').value.trim();
     const nombre = document.getElementById('modNombre').value.trim();
+    const nickEl = document.getElementById('modNick');
+    const telEl = document.getElementById('modTelefono');
+    const nick = nickEl ? nickEl.value.trim() : nombre;
+    const telefono = telEl ? telEl.value.trim() : '';
     const password = document.getElementById('modPassword').value.trim();
     const rol = document.getElementById('modRol').value;
 
     if (!email || !nombre || !password) {
-        showToast('Completa todos los campos', 'error');
+        showToast('Completa usuario/correo, nombre y contraseña', 'error');
         return;
     }
 
@@ -2283,6 +2407,8 @@ function crearUsuarioModerador() {
                 showToast(`¡Usuario "${nombre}" creado como ${rol}!`, 'success');
                 document.getElementById('modEmail').value = '';
                 document.getElementById('modNombre').value = '';
+                if (nickEl) nickEl.value = '';
+                if (telEl) telEl.value = '';
                 document.getElementById('modPassword').value = '';
                 loadAdminModeradores();
             } else {
@@ -2290,7 +2416,7 @@ function crearUsuarioModerador() {
             }
         })
         .withFailureHandler(e => showToast('Error: ' + e.message, 'error'))
-        .crearUsuarioModerador(email, nombre, password, rol);
+        .crearUsuarioModerador(email, nombre, password, rol, nick, telefono);
 }
 
 function eliminarUsuarioAdmin(email) {
@@ -2306,6 +2432,104 @@ function eliminarUsuarioAdmin(email) {
         })
         .withFailureHandler(e => showToast('Error: ' + e.message, 'error'))
         .eliminarUsuarioAdmin(email);
+}
+
+// ---- ADMIN: ENVÍO DE NOTIFICACIONES DESDE LA APP ----
+let _notifPickerUsers = [];
+
+function loadAdminNotificaciones() {
+    google.script.run
+        .withSuccessHandler(users => {
+            _notifPickerUsers = Array.isArray(users)
+                ? users.filter(u => u.email && u.email.indexOf('@') !== -1)
+                : [];
+            renderNotifUsersChecklist(_notifPickerUsers);
+        })
+        .withFailureHandler(e => console.warn('Notif picker load err:', e))
+        .getUsuariosAdmin();
+}
+
+function toggleNotifAdminTargetPicker() {
+    const scope = document.getElementById('notifAdminScope');
+    const wrap = document.getElementById('notifSpecificPickerWrap');
+    if (scope && wrap) {
+        wrap.style.display = scope.value === 'SPECIFIC' ? 'block' : 'none';
+    }
+}
+
+function renderNotifUsersChecklist(users) {
+    const box = document.getElementById('notifUsersChecklist');
+    if (!box) return;
+    if (!users || users.length === 0) {
+        box.innerHTML = '<p class="text-muted" style="font-size:0.82rem;">No hay usuarios con correo registrado.</p>';
+        return;
+    }
+    box.innerHTML = users.map(u => `
+        <label class="notif-user-check-item" data-search="${escapeHtml((u.email + ' ' + u.nombre + ' ' + u.nick).toLowerCase())}">
+            <input type="checkbox" class="notif-target-checkbox" value="${escapeHtml(u.email)}" style="width:16px;height:16px;accent-color:var(--cyan-neon);">
+            <div style="flex:1;min-width:0;">
+                <div style="font-weight:700;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                    ${escapeHtml(u.nick || u.nombre || u.email)}
+                </div>
+                <div style="font-size:0.75rem;color:var(--text-muted);">${escapeHtml(u.email)}</div>
+            </div>
+        </label>
+    `).join('');
+}
+
+function filterNotifUserPicker() {
+    const q = (document.getElementById('notifUserFilter')?.value || '').trim().toLowerCase();
+    document.querySelectorAll('#notifUsersChecklist .notif-user-check-item').forEach(el => {
+        const hay = el.getAttribute('data-search') || '';
+        el.style.display = (!q || hay.includes(q)) ? 'flex' : 'none';
+    });
+}
+
+function enviarNotificacionAdminSubmit() {
+    const scope = document.getElementById('notifAdminScope')?.value || 'ALL';
+    const titulo = document.getElementById('notifAdminTitulo')?.value.trim() || '';
+    const mensaje = document.getElementById('notifAdminMensaje')?.value.trim() || '';
+    const imagenURL = document.getElementById('notifAdminImagen')?.value.trim() || '';
+    const tambienCorreo = Boolean(document.getElementById('notifAdminAlsoEmail')?.checked);
+    const btn = document.getElementById('btnEnviarNotifAdmin');
+
+    if (!titulo || !mensaje) {
+        showToast('Completa el título y mensaje de la notificación', 'error');
+        return;
+    }
+
+    let selectedEmails = [];
+    if (scope === 'SPECIFIC') {
+        selectedEmails = Array.from(document.querySelectorAll('.notif-target-checkbox:checked')).map(cb => cb.value);
+        if (selectedEmails.length === 0) {
+            showToast('Selecciona al menos un usuario destinatario', 'error');
+            return;
+        }
+    }
+
+    const adminName = (adminInfo && adminInfo.nombre) ? adminInfo.nombre : 'Administración CoreInvaders';
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Enviando notificación...'; }
+    showToast('Enviando notificación a la app...', 'info');
+
+    google.script.run
+        .withSuccessHandler(r => {
+            if (btn) { btn.disabled = false; btn.textContent = '🔔 ENVIAR NOTIFICACIÓN APP'; }
+            if (r && r.success) {
+                const msgExtra = r.emailsEnviados > 0 ? ` y ${r.emailsEnviados} correo(s)` : '';
+                showToast(`¡Notificación enviada${msgExtra}!`, 'success');
+                document.getElementById('notifAdminTitulo').value = '';
+                document.getElementById('notifAdminMensaje').value = '';
+                document.getElementById('notifAdminImagen').value = '';
+                document.querySelectorAll('.notif-target-checkbox:checked').forEach(cb => { cb.checked = false; });
+            } else {
+                showToast((r && r.message) || 'No se pudo enviar la notificación', 'error');
+            }
+        })
+        .withFailureHandler(e => {
+            if (btn) { btn.disabled = false; btn.textContent = '🔔 ENVIAR NOTIFICACIÓN APP'; }
+            showToast('Error: ' + e.message, 'error');
+        })
+        .enviarNotificacionAdminApp(titulo, mensaje, imagenURL, scope, selectedEmails, tambienCorreo, adminName);
 }
 
 // ---- UTILIDAD ESCAPE HTML ----
@@ -3290,6 +3514,22 @@ function isUserAuthorized() {
     return Boolean(currentUser || isAdmin);
 }
 
+function _syncAdminRoleFromUser(user) {
+    if (!user) return;
+    if (user.rol === 'admin' || user.rol === 'moderador') {
+        isAdmin = true;
+        adminRol = user.rol;
+        adminInfo = {
+            success: true,
+            nombre: user.nombre || user.nick || 'Staff',
+            email: user.email,
+            rol: user.rol,
+            user: user
+        };
+        _applyRolUI();
+    }
+}
+
 function restoreUserSession() {
     try {
         const raw = localStorage.getItem('coreinvaders_user');
@@ -3297,6 +3537,7 @@ function restoreUserSession() {
             const parsed = JSON.parse(raw);
             if (parsed && parsed.email) {
                 currentUser = parsed;
+                _syncAdminRoleFromUser(parsed);
             }
         }
     } catch (e) {
@@ -3309,6 +3550,7 @@ function restoreUserSession() {
             .withSuccessHandler(r => {
                 if (r && r.success && r.user) {
                     currentUser = r.user;
+                    _syncAdminRoleFromUser(r.user);
                     try { localStorage.setItem('coreinvaders_user', JSON.stringify(r.user)); } catch (ex) {}
                     updateUserNavUI();
                 }
@@ -3319,6 +3561,7 @@ function restoreUserSession() {
 
 function saveUserSession(user) {
     currentUser = user;
+    _syncAdminRoleFromUser(user);
     try {
         localStorage.setItem('coreinvaders_user', JSON.stringify(user));
     } catch (e) {}
@@ -3332,13 +3575,16 @@ function saveUserSession(user) {
 
 function logoutUser() {
     currentUser = null;
+    isAdmin = false;
+    adminInfo = null;
+    adminRol = 'admin';
     pendingGoogleToken = null;
     try {
         localStorage.removeItem('coreinvaders_user');
     } catch (e) {}
     updateUserNavUI();
     closeUserProfileModal();
-    showToast('Has cerrado tu sesión de jugador', 'info');
+    showToast('Has cerrado tu sesión', 'info');
 
     try {
         if (window.CoreAndroid && typeof window.CoreAndroid.onUserLoggedOut === 'function') {
@@ -3349,7 +3595,7 @@ function logoutUser() {
     if (currentSection === 'torneo') loadTorneoRegistro();
     else if (currentSection === 'historial') loadHistorial();
     else if (currentSection === 'chat') loadChat();
-    else if (currentSection === 'torneo-detalle' && !isAdmin) showSection('inicio');
+    else if (currentSection === 'admin' || currentSection === 'torneo-detalle') showSection('inicio');
 }
 
 function updateUserNavUI() {
@@ -3368,6 +3614,7 @@ function updateUserNavUI() {
 }
 
 function handleNavUserClick() {
+    closeMobileMenu();
     if (currentUser) {
         openUserProfileModal();
     } else {
@@ -3390,97 +3637,145 @@ function renderAuthGate(containerId, title, desc, afterAuthCb) {
             <p style="color:var(--text-secondary);font-size:0.95rem;max-width:520px;margin:0 auto 22px;line-height:1.6;">
                 ${escapeHtml(desc)}
             </p>
-            <button type="button" class="btn btn-gold" onclick="openUserAuthModal(window._authGateCallbacks['${containerId}'])">
-                🔐 INICIAR SESIÓN / REGISTRARSE
-            </button>
+            <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+                <button type="button" class="btn btn-gold" onclick="openUserAuthModal(window._authGateCallbacks['${containerId}'], 'login')">
+                    🔑 INICIAR SESIÓN
+                </button>
+                <button type="button" class="btn btn-cyan" onclick="openUserAuthModal(window._authGateCallbacks['${containerId}'], 'register')">
+                    📝 REGISTRARSE
+                </button>
+            </div>
         </div>
     `;
 }
 
-function openUserAuthModal(afterAuthCb) {
+function openUserAuthModal(afterAuthCb, defaultTab) {
     pendingAuthAction = (typeof afterAuthCb === 'function') ? afterAuthCb : null;
     pendingGoogleToken = null;
+    const activeTab = (defaultTab === 'register') ? 'register' : 'login';
 
     const modal = document.getElementById('userAuthModal');
     const content = document.getElementById('userAuthModalContent');
     if (!modal || !content) return;
 
     content.innerHTML = `
-        <h2 style="font-family:'Orbitron';color:var(--cyan-neon);font-size:1.15rem;margin-bottom:6px;text-align:center;">
-            🎮 ACCESO DE JUGADORES
-        </h2>
-        <p style="text-align:center;font-size:0.84rem;color:var(--text-muted);margin-bottom:18px;">
-            Inicia sesión con tu cuenta de Google o verifica cualquier correo electrónico para inscribirte a torneos, seguir brackets y usar el chat.
-        </p>
+        <div style="text-align:center;margin-bottom:12px;">
+            <img src="${OFFICIAL_APP_LOGO_URL}" alt="CoreInvaders" style="width:54px;height:54px;border-radius:50%;border:2px solid var(--cyan-neon);object-fit:cover;margin-bottom:8px;">
+            <h2 style="font-family:'Orbitron';color:var(--cyan-neon);font-size:1.15rem;margin:0 0 4px;">
+                🎮 ACCESO COREINVADERS
+            </h2>
+            <p style="font-size:0.82rem;color:var(--text-muted);margin:0;">
+                Ingresa con tu correo y contraseña o enlaza tu cuenta Google.
+            </p>
+        </div>
 
-        <div id="authMainStep">
-            <!-- OPCIÓN 1: GOOGLE -->
+        <div id="authModeTabs" class="auth-mode-tabs">
+            <button type="button" class="auth-mode-tab ${activeTab === 'login' ? 'active' : ''}" id="tabBtnAuthLogin" onclick="switchAuthModalTab('login')">
+                🔑 Iniciar Sesión
+            </button>
+            <button type="button" class="auth-mode-tab ${activeTab === 'register' ? 'active' : ''}" id="tabBtnAuthRegister" onclick="switchAuthModalTab('register')">
+                📝 Registrarse
+            </button>
+        </div>
+
+        <!-- TAB 1: INICIAR SESIÓN (CORREO + CONTRASEÑA O GOOGLE) -->
+        <div id="authLoginPane" style="display:${activeTab === 'login' ? 'block' : 'none'};">
+            <div class="form-group">
+                <label>📧 Correo Electrónico (Google u otro correo)</label>
+                <input type="email" class="form-control" id="authLoginEmail" placeholder="tucorreo@dominio.com">
+            </div>
+            <div class="form-group">
+                <label>🔒 Contraseña</label>
+                <input type="password" class="form-control" id="authLoginPass" placeholder="Tu contraseña"
+                    onkeypress="if(event.key==='Enter') submitPasswordLogin()">
+            </div>
+            <button type="button" class="btn btn-gold" id="btnSubmitPasswordLogin" style="width:100%;" onclick="submitPasswordLogin()">
+                🔓 INICIAR SESIÓN
+            </button>
+
+            <div class="auth-divider"><span>O inicia rápido con Google</span></div>
+
             <div class="auth-google-box">
-                <div id="googleSignInBtnWrap" style="display:flex;justify-content:center;"></div>
-                <button type="button" class="btn-google-fallback" id="btnGoogleFallback" onclick="handleGoogleFallbackClick()">
+                <div id="googleSignInBtnWrapLogin" style="display:flex;justify-content:center;"></div>
+                <button type="button" class="btn-google-fallback" id="btnGoogleFallbackLogin" onclick="handleGoogleAuthAction()">
                     <span style="font-weight:900;color:#4285F4;font-size:1.05rem;">G</span>
-                    <span>Continuar con Google (Gmail)</span>
+                    <span>Continuar con Google</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- TAB 2: REGISTRARSE (GOOGLE SIN PIN / OTRO CORREO CON PIN) -->
+        <div id="authRegisterPane" style="display:${activeTab === 'register' ? 'block' : 'none'};">
+            <div style="padding:12px;border-radius:10px;background:rgba(0,229,255,0.05);border:1px solid rgba(0,229,255,0.22);margin-bottom:14px;">
+                <div style="font-size:0.8rem;font-weight:700;color:var(--cyan-neon);margin-bottom:8px;">
+                    OPCIÓN 1: ENLAZAR CON GOOGLE (SIN PIN DE CONFIRMACIÓN)
+                </div>
+                <div id="googleSignInBtnWrapReg" style="display:flex;justify-content:center;"></div>
+                <button type="button" class="btn-google-fallback" id="btnGoogleFallbackReg" onclick="handleGoogleAuthAction()">
+                    <span style="font-weight:900;color:#4285F4;font-size:1.05rem;">G</span>
+                    <span>Registrarse / Enlazar con Google</span>
                 </button>
             </div>
 
-            <div class="auth-divider"><span>O con otro correo electrónico</span></div>
+            <div class="auth-divider"><span>O registrarse con otro correo (requiere PIN)</span></div>
 
-            <!-- OPCIÓN 2: OTRO CORREO CON CÓDIGO -->
             <div class="form-group">
-                <label>📧 Correo Electrónico</label>
+                <label>📧 Tu Correo Electrónico</label>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                    <input type="email" class="form-control" id="authEmailInput" placeholder="tucorreo@hotmail.com / gmail.com" style="flex:1;min-width:190px;">
-                    <button type="button" class="btn btn-cyan" id="btnSendAuthCode" onclick="requestEmailAuthCode()">
-                        📨 Enviar Código
+                    <input type="email" class="form-control" id="authRegEmail" placeholder="tucorreo@hotmail.com / outlook.com" style="flex:1;min-width:185px;">
+                    <button type="button" class="btn btn-cyan" id="btnSendAuthCode" onclick="requestRegEmailPin()">
+                        📨 Enviar PIN
                     </button>
                 </div>
             </div>
 
-            <div id="authEmailCodeStep" style="display:none;margin-top:14px;padding:14px;border:1px solid rgba(0,229,255,0.3);border-radius:10px;background:rgba(0,229,255,0.04);">
+            <div id="authEmailCodeStep" style="display:none;margin-top:12px;padding:14px;border:1px solid rgba(0,229,255,0.3);border-radius:10px;background:rgba(0,229,255,0.04);">
                 <p id="authCodeHint" style="font-size:0.82rem;color:var(--gold);margin-bottom:12px;"></p>
 
                 <div class="form-group">
-                    <label>🔑 Código de Confirmación (6 dígitos)</label>
+                    <label>🔑 PIN de Confirmación (6 dígitos)</label>
                     <input type="text" class="form-control" id="authCodeInput" maxlength="6" placeholder="Ej: 123456" style="letter-spacing:4px;font-weight:700;text-align:center;font-size:1.1rem;">
                 </div>
-
-                <div id="authEmailProfileFields" style="display:none;">
-                    <div style="font-size:0.8rem;color:var(--cyan-neon);font-weight:700;margin-bottom:10px;text-transform:uppercase;">
-                        📝 Completa tus datos de jugador (primera vez):
-                    </div>
-                    <div class="form-group">
-                        <label>Nombre Completo</label>
-                        <input type="text" class="form-control" id="authRegNombre" placeholder="Tu nombre real">
-                    </div>
-                    <div class="form-group">
-                        <label>Nick en el Juego (Mobile Legends)</label>
-                        <input type="text" class="form-control" id="authRegNick" placeholder="Tu nick exacto en MLBB">
-                    </div>
-                    <div class="form-group">
-                        <label>📱 Número de Teléfono con WhatsApp</label>
-                        <input type="tel" class="form-control" id="authRegTelefono" placeholder="Ej: +51 987654321">
-                    </div>
+                <div class="form-group">
+                    <label>🔒 Crea una Contraseña (mín. 6 caracteres)</label>
+                    <input type="password" class="form-control" id="authRegPassword" placeholder="Tu nueva contraseña">
+                </div>
+                <div class="form-group">
+                    <label>Nombre Completo</label>
+                    <input type="text" class="form-control" id="authRegNombre" placeholder="Tu nombre real">
+                </div>
+                <div class="form-group">
+                    <label>Nick en el Juego (Mobile Legends)</label>
+                    <input type="text" class="form-control" id="authRegNick" placeholder="Tu nick exacto en MLBB">
+                </div>
+                <div class="form-group">
+                    <label>📱 Número de Teléfono con WhatsApp</label>
+                    <input type="tel" class="form-control" id="authRegTelefono" placeholder="Ej: +51 987654321">
                 </div>
 
                 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
-                    <button type="button" class="btn btn-gold" id="btnVerifyAuthCode" style="flex:1;" onclick="submitEmailAuthVerify()">
-                        ✅ VERIFICAR Y CONTINUAR
+                    <button type="button" class="btn btn-gold" id="btnVerifyAuthCode" style="flex:1;" onclick="submitEmailRegisterComplete()">
+                        ✅ CREAR CUENTA Y ENTRAR
                     </button>
-                    <button type="button" class="btn btn-outline btn-sm" onclick="requestEmailAuthCode()">
-                        🔄 Reenviar
+                    <button type="button" class="btn btn-outline btn-sm" onclick="requestRegEmailPin()">
+                        🔄 Reenviar PIN
                     </button>
                 </div>
             </div>
         </div>
 
-        <!-- PASO EXTRA: COMPLETAR PERFIL DE GOOGLE POR PRIMERA VEZ -->
+        <!-- PASO EXTRA: ENLAZAR NUEVA CUENTA GOOGLE (CREAR CONTRASEÑA + DATOS, SIN PIN) -->
         <div id="authGoogleProfileStep" style="display:none;">
             <div style="padding:12px;background:rgba(0,230,118,0.08);border:1px solid rgba(0,230,118,0.35);border-radius:8px;margin-bottom:14px;font-size:0.85rem;">
-                ✅ Cuenta Google verificada: <strong id="authGoogleEmailLabel" class="text-cyan"></strong>
+                ✅ Cuenta Google enlazada: <strong id="authGoogleEmailLabel" class="text-cyan"></strong> (no necesita PIN)
             </div>
             <p style="font-size:0.84rem;color:var(--text-secondary);margin-bottom:14px;">
-                Completa tus datos de jugador para activar tu cuenta y continuar:
+                Crea una contraseña para tu cuenta y completa tus datos de jugador:
             </p>
+            <div class="form-group">
+                <label>🔒 Crea una Contraseña (mín. 6 caracteres)</label>
+                <input type="password" class="form-control" id="authGooglePassword" placeholder="Para entrar también con correo y contraseña">
+            </div>
             <div class="form-group">
                 <label>Nombre Completo</label>
                 <input type="text" class="form-control" id="authGoogleNombre" placeholder="Tu nombre real">
@@ -3494,13 +3789,26 @@ function openUserAuthModal(afterAuthCb) {
                 <input type="tel" class="form-control" id="authGoogleTelefono" placeholder="Ej: +51 987654321">
             </div>
             <button type="button" class="btn btn-gold" id="btnCompleteGoogleReg" style="width:100%;" onclick="submitGoogleProfileComplete()">
-                ⚡ COMPLETAR REGISTRO Y ENTRAR
+                ⚡ ENLAZAR CUENTA Y ENTRAR
             </button>
         </div>
     `;
 
     modal.classList.add('active');
-    _initGoogleSignInButton();
+    _initGoogleSignInButtons();
+}
+
+function switchAuthModalTab(tab) {
+    const loginPane = document.getElementById('authLoginPane');
+    const regPane = document.getElementById('authRegisterPane');
+    const profStep = document.getElementById('authGoogleProfileStep');
+    const btnL = document.getElementById('tabBtnAuthLogin');
+    const btnR = document.getElementById('tabBtnAuthRegister');
+    if (profStep) profStep.style.display = 'none';
+    if (loginPane) loginPane.style.display = tab === 'login' ? 'block' : 'none';
+    if (regPane) regPane.style.display = tab === 'register' ? 'block' : 'none';
+    if (btnL) btnL.classList.toggle('active', tab === 'login');
+    if (btnR) btnR.classList.toggle('active', tab === 'register');
 }
 
 function closeUserAuthModal() {
@@ -3508,46 +3816,90 @@ function closeUserAuthModal() {
     if (modal) modal.classList.remove('active');
 }
 
-function _initGoogleSignInButton() {
-    const wrap = document.getElementById('googleSignInBtnWrap');
-    const fallbackBtn = document.getElementById('btnGoogleFallback');
-    if (!wrap) return;
+function submitPasswordLogin() {
+    const email = (document.getElementById('authLoginEmail')?.value || '').trim();
+    const pass = document.getElementById('authLoginPass')?.value || '';
+    const btn = document.getElementById('btnSubmitPasswordLogin');
 
-    if (googleClientIdConfig && window.google && window.google.accounts && window.google.accounts.id) {
-        try {
-            window.google.accounts.id.initialize({
-                client_id: googleClientIdConfig,
-                callback: handleGoogleCredentialResponse
-            });
-            wrap.innerHTML = '';
-            window.google.accounts.id.renderButton(wrap, {
-                theme: 'filled_black',
-                size: 'large',
-                width: 300,
-                text: 'continue_with',
-                locale: 'es'
-            });
-            if (fallbackBtn) fallbackBtn.style.display = 'none';
-            return;
-        } catch (err) {
-            console.warn('GIS init warning:', err);
-        }
-    }
-    if (fallbackBtn) fallbackBtn.style.display = 'flex';
-}
-
-function handleGoogleFallbackClick() {
-    if (googleClientIdConfig && window.google && window.google.accounts && window.google.accounts.id) {
-        _initGoogleSignInButton();
+    if (!email || !pass) {
+        showToast('Ingresa tu correo y contraseña', 'error');
         return;
     }
-    const emailInput = document.getElementById('authEmailInput');
-    if (emailInput) {
-        emailInput.placeholder = 'Ingresa tu correo @gmail.com';
-        emailInput.focus();
-    }
-    showToast('Ingresa tu correo @gmail.com abajo para recibir tu código instantáneo (o configura Google Client ID en Admin).', 'info');
+
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Verificando...'; }
+    google.script.run
+        .withSuccessHandler(r => {
+            if (btn) { btn.disabled = false; btn.textContent = '🔓 INICIAR SESIÓN'; }
+            if (r && r.success && r.user) {
+                saveUserSession(r.user);
+                closeUserAuthModal();
+                showToast(`¡Bienvenido, ${r.user.nick || r.user.nombre}!`, 'success');
+                _runAfterUserAuth();
+            } else {
+                showToast((r && r.message) || 'Correo o contraseña incorrectos', 'error');
+            }
+        })
+        .withFailureHandler(e => {
+            if (btn) { btn.disabled = false; btn.textContent = '🔓 INICIAR SESIÓN'; }
+            showToast('Error: ' + e.message, 'error');
+        })
+        .loginUsuario(email, pass);
 }
+
+function _initGoogleSignInButtons() {
+    const isAndroid = Boolean(window.CoreAndroid && typeof window.CoreAndroid.requestNativeGoogleSignIn === 'function');
+    const targets = [
+        { wrapId: 'googleSignInBtnWrapLogin', fallbackId: 'btnGoogleFallbackLogin', text: 'continue_with' },
+        { wrapId: 'googleSignInBtnWrapReg', fallbackId: 'btnGoogleFallbackReg', text: 'signup_with' }
+    ];
+
+    targets.forEach(cfg => {
+        const wrap = document.getElementById(cfg.wrapId);
+        const fallbackBtn = document.getElementById(cfg.fallbackId);
+        if (!wrap) return;
+
+        if (!isAndroid && googleClientIdConfig && window.google && window.google.accounts && window.google.accounts.id) {
+            try {
+                window.google.accounts.id.initialize({
+                    client_id: googleClientIdConfig,
+                    callback: handleGoogleCredentialResponse
+                });
+                wrap.innerHTML = '';
+                window.google.accounts.id.renderButton(wrap, {
+                    theme: 'filled_black',
+                    size: 'large',
+                    width: 290,
+                    text: cfg.text,
+                    locale: 'es'
+                });
+                if (fallbackBtn) fallbackBtn.style.display = 'none';
+                return;
+            } catch (err) {
+                console.warn('GIS init warning:', err);
+            }
+        }
+        if (fallbackBtn) fallbackBtn.style.display = 'flex';
+    });
+}
+
+function handleGoogleAuthAction() {
+    if (window.CoreAndroid && typeof window.CoreAndroid.requestNativeGoogleSignIn === 'function') {
+        showToast('Abriendo selector de cuenta Google...', 'info');
+        window.CoreAndroid.requestNativeGoogleSignIn();
+        return;
+    }
+    if (googleClientIdConfig && window.google && window.google.accounts && window.google.accounts.id) {
+        _initGoogleSignInButtons();
+        window.google.accounts.id.prompt();
+        return;
+    }
+    showToast('Configura el Google OAuth Client ID en Admin > Configuración para habilitar el acceso directo con Google.', 'info');
+}
+
+window.onNativeGoogleTokenReceived = function(idToken) {
+    if (!idToken) return;
+    handleGoogleCredentialResponse({ credential: idToken });
+};
 
 function handleGoogleCredentialResponse(response) {
     if (!response || !response.credential) {
@@ -3569,9 +3921,13 @@ function handleGoogleCredentialResponse(response) {
                 showToast(`¡Bienvenido de vuelta, ${r.user.nick}!`, 'success');
                 _runAfterUserAuth();
             } else if (r.isNew && r.googleData) {
-                const mainStep = document.getElementById('authMainStep');
+                const loginPane = document.getElementById('authLoginPane');
+                const regPane = document.getElementById('authRegisterPane');
+                const tabsEl = document.getElementById('authModeTabs');
                 const profStep = document.getElementById('authGoogleProfileStep');
-                if (mainStep) mainStep.style.display = 'none';
+                if (loginPane) loginPane.style.display = 'none';
+                if (regPane) regPane.style.display = 'none';
+                if (tabsEl) tabsEl.style.display = 'none';
                 if (profStep) profStep.style.display = 'block';
                 const lbl = document.getElementById('authGoogleEmailLabel');
                 if (lbl) lbl.textContent = r.googleData.email;
@@ -3584,11 +3940,16 @@ function handleGoogleCredentialResponse(response) {
 }
 
 function submitGoogleProfileComplete() {
-    const nombre = document.getElementById('authGoogleNombre').value.trim();
-    const nick = document.getElementById('authGoogleNick').value.trim();
-    const telefono = document.getElementById('authGoogleTelefono').value.trim();
+    const password = (document.getElementById('authGooglePassword')?.value || '').trim();
+    const nombre = (document.getElementById('authGoogleNombre')?.value || '').trim();
+    const nick = (document.getElementById('authGoogleNick')?.value || '').trim();
+    const telefono = (document.getElementById('authGoogleTelefono')?.value || '').trim();
     const btn = document.getElementById('btnCompleteGoogleReg');
 
+    if (password.length < 6) {
+        showToast('Crea una contraseña de al menos 6 caracteres', 'error');
+        return;
+    }
     if (!nombre || !nick || !telefono) {
         showToast('Completa tu nombre, nick del juego y número con WhatsApp', 'error');
         return;
@@ -3598,29 +3959,29 @@ function submitGoogleProfileComplete() {
         return;
     }
 
-    if (btn) { btn.disabled = true; btn.textContent = '⏳ Guardando perfil...'; }
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Enlazando cuenta...'; }
     google.script.run
         .withSuccessHandler(r => {
-            if (btn) { btn.disabled = false; btn.textContent = '⚡ COMPLETAR REGISTRO Y ENTRAR'; }
+            if (btn) { btn.disabled = false; btn.textContent = '⚡ ENLAZAR CUENTA Y ENTRAR'; }
             if (r && r.success && r.user) {
                 pendingGoogleToken = null;
                 saveUserSession(r.user);
                 closeUserAuthModal();
-                showToast(`¡Cuenta registrada! Bienvenido, ${r.user.nick}`, 'success');
+                showToast(`¡Cuenta Google enlazada! Bienvenido, ${r.user.nick}`, 'success');
                 _runAfterUserAuth();
             } else {
                 showToast((r && r.message) || 'No se pudo completar el registro', 'error');
             }
         })
         .withFailureHandler(e => {
-            if (btn) { btn.disabled = false; btn.textContent = '⚡ COMPLETAR REGISTRO Y ENTRAR'; }
+            if (btn) { btn.disabled = false; btn.textContent = '⚡ ENLAZAR CUENTA Y ENTRAR'; }
             showToast('Error: ' + e.message, 'error');
         })
-        .completarRegistroGoogle(pendingGoogleToken, nombre, nick, telefono);
+        .completarRegistroGoogle(pendingGoogleToken, password, nombre, nick, telefono);
 }
 
-function requestEmailAuthCode() {
-    const emailEl = document.getElementById('authEmailInput');
+function requestRegEmailPin() {
+    const emailEl = document.getElementById('authRegEmail');
     const btn = document.getElementById('btnSendAuthCode');
     const email = emailEl ? emailEl.value.trim() : '';
 
@@ -3630,78 +3991,76 @@ function requestEmailAuthCode() {
         return;
     }
 
-    if (btn) { btn.disabled = true; btn.textContent = '⏳ Enviando...'; }
-    showToast('Enviando código de confirmación a tu correo...', 'info');
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Enviando PIN...'; }
+    showToast('Enviando PIN de confirmación a tu correo...', 'info');
 
     google.script.run
         .withSuccessHandler(r => {
-            if (btn) { btn.disabled = false; btn.textContent = '📨 Enviar Código'; }
+            if (btn) { btn.disabled = false; btn.textContent = '📨 Enviar PIN'; }
             if (r && r.success) {
                 const step = document.getElementById('authEmailCodeStep');
                 const hint = document.getElementById('authCodeHint');
-                const profileFields = document.getElementById('authEmailProfileFields');
                 if (step) step.style.display = 'block';
                 if (hint) {
-                    hint.innerHTML = r.isNew
-                        ? `✉️ Enviamos un código de 6 dígitos a <strong>${escapeHtml(r.email)}</strong>. Ingresa el código y completa tus datos de jugador:`
-                        : `✉️ Enviamos un código de acceso a <strong>${escapeHtml(r.email)}</strong>. Ingrésalo para entrar (expira en 5 min).`;
+                    hint.innerHTML = `✉️ Enviamos un PIN de 6 dígitos a <strong>${escapeHtml(r.email)}</strong>. Ingrésalo y crea tu contraseña y datos de jugador:`;
                 }
-                if (profileFields) profileFields.style.display = r.isNew ? 'block' : 'none';
-                window._authEmailIsNew = Boolean(r.isNew);
-                showToast('¡Código enviado! Revisa tu bandeja o spam ✉️', 'success');
+                showToast('¡PIN enviado! Revisa tu bandeja o spam ✉️', 'success');
             } else {
-                showToast((r && r.message) || 'No se pudo enviar el código', 'error');
+                if (r && r.alreadyExists) {
+                    const loginEmail = document.getElementById('authLoginEmail');
+                    if (loginEmail) loginEmail.value = email;
+                    switchAuthModalTab('login');
+                }
+                showToast((r && r.message) || 'No se pudo enviar el PIN', 'error');
             }
         })
         .withFailureHandler(e => {
-            if (btn) { btn.disabled = false; btn.textContent = '📨 Enviar Código'; }
+            if (btn) { btn.disabled = false; btn.textContent = '📨 Enviar PIN'; }
             showToast('Error: ' + e.message, 'error');
         })
-        .iniciarAuthCorreo(email);
+        .iniciarRegistroCorreo(email);
 }
 
-function submitEmailAuthVerify() {
-    const email = document.getElementById('authEmailInput').value.trim();
-    const codigo = document.getElementById('authCodeInput').value.trim();
+function submitEmailRegisterComplete() {
+    const email = (document.getElementById('authRegEmail')?.value || '').trim();
+    const codigo = (document.getElementById('authCodeInput')?.value || '').trim();
+    const password = (document.getElementById('authRegPassword')?.value || '').trim();
+    const nombre = (document.getElementById('authRegNombre')?.value || '').trim();
+    const nick = (document.getElementById('authRegNick')?.value || '').trim();
+    const telefono = (document.getElementById('authRegTelefono')?.value || '').trim();
     const btn = document.getElementById('btnVerifyAuthCode');
 
-    const isNew = Boolean(window._authEmailIsNew);
-    const nombre = isNew && document.getElementById('authRegNombre') ? document.getElementById('authRegNombre').value.trim() : '';
-    const nick = isNew && document.getElementById('authRegNick') ? document.getElementById('authRegNick').value.trim() : '';
-    const telefono = isNew && document.getElementById('authRegTelefono') ? document.getElementById('authRegTelefono').value.trim() : '';
-
     if (!codigo) {
-        showToast('Ingresa el código de 6 dígitos enviado a tu correo', 'error');
+        showToast('Ingresa el PIN de 6 dígitos enviado a tu correo', 'error');
         return;
     }
-    if (isNew && (!nombre || !nick || !telefono)) {
+    if (password.length < 6) {
+        showToast('La contraseña debe tener al menos 6 caracteres', 'error');
+        return;
+    }
+    if (!nombre || !nick || !telefono) {
         showToast('Completa tu Nombre, Nick en el juego y Teléfono con WhatsApp', 'error');
         return;
     }
 
-    if (btn) { btn.disabled = true; btn.textContent = '⏳ Verificando...'; }
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Creando cuenta...'; }
     google.script.run
         .withSuccessHandler(r => {
-            if (btn) { btn.disabled = false; btn.textContent = '✅ VERIFICAR Y CONTINUAR'; }
+            if (btn) { btn.disabled = false; btn.textContent = '✅ CREAR CUENTA Y ENTRAR'; }
             if (r && r.success && r.user) {
                 saveUserSession(r.user);
                 closeUserAuthModal();
-                showToast(r.isNew ? `¡Cuenta creada! Bienvenido, ${r.user.nick}` : `¡Bienvenido de nuevo, ${r.user.nick}!`, 'success');
+                showToast(`¡Cuenta creada! Bienvenido, ${r.user.nick}`, 'success');
                 _runAfterUserAuth();
             } else {
-                if (r && r.requiresProfile) {
-                    const pf = document.getElementById('authEmailProfileFields');
-                    if (pf) pf.style.display = 'block';
-                    window._authEmailIsNew = true;
-                }
-                showToast((r && r.message) || 'Código inválido', 'error');
+                showToast((r && r.message) || 'No se pudo completar el registro', 'error');
             }
         })
         .withFailureHandler(e => {
-            if (btn) { btn.disabled = false; btn.textContent = '✅ VERIFICAR Y CONTINUAR'; }
+            if (btn) { btn.disabled = false; btn.textContent = '✅ CREAR CUENTA Y ENTRAR'; }
             showToast('Error: ' + e.message, 'error');
         })
-        .verificarCodigoAuthCorreo(email, codigo, nombre, nick, telefono);
+        .completarRegistroCorreo(email, codigo, password, nombre, nick, telefono);
 }
 
 function _runAfterUserAuth() {
@@ -3726,8 +4085,11 @@ function openUserProfileModal() {
     if (!modal || !content) return;
 
     const methodBadge = currentUser.metodoAuth === 'google'
-        ? '<span class="badge badge-cyan">G Google Verificado</span>'
+        ? '<span class="badge badge-cyan">G Google Enlazado</span>'
         : '<span class="badge badge-gold">📧 Correo Verificado</span>';
+    const rolBadge = currentUser.rol === 'admin'
+        ? '<span class="badge-role badge-role-admin" style="margin-left:6px;">👑 Admin</span>'
+        : (currentUser.rol === 'moderador' ? '<span class="badge-role badge-role-mod" style="margin-left:6px;">🛡️ Moderador</span>' : '');
 
     content.innerHTML = `
         <h2 style="font-family:'Orbitron';color:var(--gold);font-size:1.15rem;margin-bottom:8px;text-align:center;">
@@ -3735,7 +4097,7 @@ function openUserProfileModal() {
         </h2>
         <div style="text-align:center;margin-bottom:16px;">
             <div style="font-size:0.88rem;color:var(--text-secondary);margin-bottom:6px;">${escapeHtml(currentUser.email)}</div>
-            ${methodBadge}
+            ${methodBadge}${rolBadge}
         </div>
 
         <div class="form-group">
@@ -3749,6 +4111,10 @@ function openUserProfileModal() {
         <div class="form-group">
             <label>📱 Teléfono con WhatsApp</label>
             <input type="tel" class="form-control" id="profTelefono" value="${escapeHtml(currentUser.telefono || '')}">
+        </div>
+        <div class="form-group">
+            <label>🔒 Nueva Contraseña <span style="font-size:0.75rem;color:var(--text-muted);">(opcional — déjalo vacío si no deseas cambiarla)</span></label>
+            <input type="password" class="form-control" id="profNewPassword" placeholder="Mínimo 6 caracteres">
         </div>
 
         <button type="button" class="btn btn-cyan" id="btnReqProfileCode" style="width:100%;margin-bottom:12px;" onclick="requestProfileSecurityCode()">
@@ -3769,7 +4135,7 @@ function openUserProfileModal() {
 
         <div style="border-top:1px solid rgba(255,255,255,0.1);padding-top:14px;margin-top:8px;text-align:center;">
             <button type="button" class="btn btn-sm btn-danger" onclick="logoutUser()">
-                🚪 Cerrar Sesión de Jugador
+                🚪 Cerrar Sesión
             </button>
         </div>
     `;
@@ -3787,9 +4153,14 @@ function requestProfileSecurityCode() {
     const nombre = document.getElementById('profNombre').value.trim();
     const nick = document.getElementById('profNick').value.trim();
     const tel = document.getElementById('profTelefono').value.trim();
+    const newPass = (document.getElementById('profNewPassword')?.value || '').trim();
 
     if (!nombre || !nick || !tel) {
         showToast('Completa nombre, nick del juego y WhatsApp antes de continuar', 'error');
+        return;
+    }
+    if (newPass && newPass.length < 6) {
+        showToast('La nueva contraseña debe tener al menos 6 caracteres', 'error');
         return;
     }
 
@@ -3821,6 +4192,7 @@ function submitProfileUpdate() {
     const nombre = document.getElementById('profNombre').value.trim();
     const nick = document.getElementById('profNick').value.trim();
     const telefono = document.getElementById('profTelefono').value.trim();
+    const nuevoPassword = (document.getElementById('profNewPassword')?.value || '').trim();
     const btn = document.getElementById('btnSaveProfileChanges');
 
     if (!codigo) {
@@ -3850,5 +4222,5 @@ function submitProfileUpdate() {
             if (btn) { btn.disabled = false; btn.textContent = '💾 CONFIRMAR Y GUARDAR CAMBIOS'; }
             showToast('Error: ' + e.message, 'error');
         })
-        .actualizarPerfilUsuario(currentUser.email, codigo, nombre, nick, telefono);
+        .actualizarPerfilUsuario(currentUser.email, codigo, nombre, nick, telefono, nuevoPassword);
 }
