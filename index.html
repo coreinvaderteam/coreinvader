@@ -56,7 +56,7 @@
                         👤 Iniciar Sesión
                     </button>
                 </li>
-                <li><button type="button" class="nav-admin-btn" onclick="openLoginModal()">🔐 Admin</button></li>
+                <li id="navAdminItem" style="display:none;"><button type="button" class="nav-admin-btn" id="navAdminBtn" onclick="openLoginModal()">👑 Panel Admin</button></li>
             </ul>
         </div>
     </nav>
@@ -68,8 +68,8 @@
             <button type="button" class="modal-close" onclick="closeLoginModal()">✕</button>
             <h2>🔐 PANEL ADMIN</h2>
             <div class="form-group">
-                <label>Usuario</label>
-                <input type="text" class="form-control" id="adminUser" placeholder="admin">
+                <label>Correo o Usuario</label>
+                <input type="text" class="form-control" id="adminUser" placeholder="correo@dominio.com" autocomplete="off">
             </div>
             <div class="form-group">
                 <label>Contraseña</label>
@@ -377,7 +377,9 @@
                     onclick="showAdminTab('admin-notificaciones', this)">🔔 Notificaciones App</button>
                 <button type="button" class="admin-nav-item" data-role="admin-only"
                     onclick="showAdminTab('admin-config', this)">⚙️ Configuración</button>
-                <button type="button" class="admin-nav-item" style="color:var(--red-neon);" onclick="logoutAdmin()">🚪
+                <button type="button" class="admin-nav-item" onclick="showSection('inicio')">🏠
+                    Volver al Sitio</button>
+                <button type="button" class="admin-nav-item" style="color:var(--red-neon);" onclick="logoutUser()">🚪
                     Cerrar Sesión</button>
             </div>
 
