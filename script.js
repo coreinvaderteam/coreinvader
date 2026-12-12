@@ -101,9 +101,7 @@ let isAdmin = false;
 let adminInfo = null;
 let adminRol = 'admin'; // 'admin' | 'moderador'
 let currentUser = null;
-let googleClientIdConfig = '';
 let pendingAuthAction = null;
-let pendingGoogleToken = null;
 let currentSection = 'inicio';
 let previousSection = 'historial';
 let countdownIntervals = [];
@@ -344,9 +342,6 @@ function loadInitialData() {
             if (config.footerText) {
                 const fDesc = document.getElementById('footerDescText');
                 if (fDesc) fDesc.textContent = config.footerText;
-            }
-            if (config.googleClientId) {
-                googleClientIdConfig = String(config.googleClientId).trim();
             }
         })
         .withFailureHandler(err => console.warn('Config warning:', err))
@@ -835,6 +830,7 @@ function renderTorneoForm(torneo) {
     const tipo = torneo.tipo;
     const uNombre = currentUser ? escapeHtml(currentUser.nombre || '') : '';
     const uNick = currentUser ? escapeHtml(currentUser.nick || '') : '';
+    const uGameId = currentUser ? escapeHtml(currentUser.gameId || '') : '';
     const uTel = currentUser ? escapeHtml(currentUser.telefono || '') : '';
     const uEmail = currentUser ? escapeHtml(currentUser.email || '') : '';
 
@@ -851,7 +847,7 @@ function renderTorneoForm(torneo) {
         </div>
         <div class="form-group">
           <label>ID del Juego</label>
-          <input type="text" class="form-control" id="reg-gameid-${torneo.id}" placeholder="Ej: 123456789 (1234)">
+          <input type="text" class="form-control" id="reg-gameid-${torneo.id}" placeholder="Ej: 123456789 (1234)" value="${uGameId}">
         </div>
         <div class="form-group">
           <label>📱 Número de Teléfono / WhatsApp de Contacto</label>
@@ -876,6 +872,7 @@ function renderTorneoForm(torneo) {
         const label = i === 1 ? 'Líder del Equipo (Capitán)' : `Integrante Titular #${i}`;
         const preNombre = (i === 1) ? uNombre : '';
         const preNick = (i === 1) ? uNick : '';
+        const preGameId = (i === 1) ? uGameId : '';
         const preEmail = (i === 1) ? uEmail : '';
         membersHtml += `
       <div class="member-fields" style="border:1px solid rgba(0,229,255,0.25);border-radius:8px;padding:15px;margin-bottom:15px;background:rgba(0,0,0,0.25);">
@@ -890,7 +887,7 @@ function renderTorneoForm(torneo) {
         </div>
         <div class="form-group">
           <label>ID del Juego</label>
-          <input type="text" class="form-control" id="reg-mi-${torneo.id}-${i}" placeholder="Ej: 123456789 (1234)">
+          <input type="text" class="form-control" id="reg-mi-${torneo.id}-${i}" placeholder="Ej: 123456789 (1234)" value="${preGameId}">
         </div>
         <div class="form-group">
           <label>📧 Correo Electrónico <span style="color:var(--gold);">(para recibir horarios y alertas)</span></label>
@@ -2236,8 +2233,7 @@ function loadAdminConfig() {
                 'configLogoURL': config.logoURL || '',
                 'configBannerURL': config.bannerURL || '',
                 'configAcercaDe': config.acercaDe || '',
-                'configFooterText': config.footerText || '',
-                'configGoogleClientId': config.googleClientId || ''
+                'configFooterText': config.footerText || ''
             };
             Object.entries(fields).forEach(([id, val]) => {
                 const el = document.getElementById(id);
@@ -2258,7 +2254,6 @@ function guardarConfig() {
     const heroTagline = document.getElementById('configHeroTagline') ? document.getElementById('configHeroTagline').value.trim() : null;
     const logoURL = document.getElementById('configLogoURL') ? document.getElementById('configLogoURL').value.trim() : null;
     const footerText = document.getElementById('configFooterText') ? document.getElementById('configFooterText').value.trim() : null;
-    const googleClientId = document.getElementById('configGoogleClientId') ? document.getElementById('configGoogleClientId').value.trim() : null;
 
     const configs = [
         { key: 'siteName', value: siteName },
@@ -2269,7 +2264,6 @@ function guardarConfig() {
     if (heroTagline !== null) configs.push({ key: 'heroTagline', value: heroTagline });
     if (logoURL !== null) configs.push({ key: 'logoURL', value: logoURL });
     if (footerText !== null) configs.push({ key: 'footerText', value: footerText });
-    if (googleClientId !== null) configs.push({ key: 'googleClientId', value: googleClientId });
 
     let saved = 0;
     function checkDone() {
@@ -2320,6 +2314,7 @@ function filterAdminUsersList() {
         (u.email && u.email.toLowerCase().includes(q)) ||
         (u.nombre && u.nombre.toLowerCase().includes(q)) ||
         (u.nick && u.nick.toLowerCase().includes(q)) ||
+        (u.gameId && u.gameId.toLowerCase().includes(q)) ||
         (u.rol && u.rol.toLowerCase().includes(q))
     );
     renderAdminUsersTable(filtered);
@@ -2357,6 +2352,7 @@ function renderAdminUsersTable(users) {
                 <td>
                   <div style="font-weight:600;">${escapeHtml(u.nombre || '-')}</div>
                   <div style="font-size:0.78rem;color:var(--cyan-neon);">🎮 ${escapeHtml(u.nick || '-')}</div>
+                  ${u.gameId ? `<div style="font-size:0.73rem;color:var(--gold);">🆔 ${escapeHtml(u.gameId)}</div>` : ''}
                 </td>
                 <td style="font-size:0.8rem;white-space:nowrap;">${metodoLabel}</td>
                 <td>
@@ -2408,8 +2404,10 @@ function crearUsuarioModerador() {
     const email = document.getElementById('modEmail').value.trim();
     const nombre = document.getElementById('modNombre').value.trim();
     const nickEl = document.getElementById('modNick');
+    const gidEl = document.getElementById('modGameId');
     const telEl = document.getElementById('modTelefono');
     const nick = nickEl ? nickEl.value.trim() : nombre;
+    const gameId = gidEl ? gidEl.value.trim() : '';
     const telefono = telEl ? telEl.value.trim() : '';
     const password = document.getElementById('modPassword').value.trim();
     const rol = document.getElementById('modRol').value;
@@ -2427,6 +2425,7 @@ function crearUsuarioModerador() {
                 document.getElementById('modEmail').value = '';
                 document.getElementById('modNombre').value = '';
                 if (nickEl) nickEl.value = '';
+                if (gidEl) gidEl.value = '';
                 if (telEl) telEl.value = '';
                 document.getElementById('modPassword').value = '';
                 loadAdminModeradores();
@@ -2435,7 +2434,7 @@ function crearUsuarioModerador() {
             }
         })
         .withFailureHandler(e => showToast('Error: ' + e.message, 'error'))
-        .crearUsuarioModerador(email, nombre, password, rol, nick, telefono);
+        .crearUsuarioModerador(email, nombre, password, rol, nick, telefono, gameId);
 }
 
 function eliminarUsuarioAdmin(email) {
@@ -3597,7 +3596,6 @@ function logoutUser() {
     isAdmin = false;
     adminInfo = null;
     adminRol = 'admin';
-    pendingGoogleToken = null;
     try {
         localStorage.removeItem('coreinvaders_user');
     } catch (e) {}
@@ -3670,7 +3668,6 @@ function renderAuthGate(containerId, title, desc, afterAuthCb) {
 
 function openUserAuthModal(afterAuthCb, defaultTab) {
     pendingAuthAction = (typeof afterAuthCb === 'function') ? afterAuthCb : null;
-    pendingGoogleToken = null;
     const activeTab = (defaultTab === 'register') ? 'register' : 'login';
 
     const modal = document.getElementById('userAuthModal');
@@ -3684,7 +3681,7 @@ function openUserAuthModal(afterAuthCb, defaultTab) {
                 🎮 ACCESO COREINVADERS
             </h2>
             <p style="font-size:0.82rem;color:var(--text-muted);margin:0;">
-                Ingresa con tu correo y contraseña o enlaza tu cuenta Google.
+                Ingresa con tu correo electrónico y contraseña, o crea una cuenta nueva con PIN de verificación.
             </p>
         </div>
 
@@ -3697,11 +3694,11 @@ function openUserAuthModal(afterAuthCb, defaultTab) {
             </button>
         </div>
 
-        <!-- TAB 1: INICIAR SESIÓN (CORREO + CONTRASEÑA O GOOGLE) -->
+        <!-- TAB 1: INICIAR SESIÓN (CUALQUIER CORREO + CONTRASEÑA) -->
         <div id="authLoginPane" style="display:${activeTab === 'login' ? 'block' : 'none'};">
             <div class="form-group">
-                <label>📧 Correo Electrónico (Google u otro correo)</label>
-                <input type="email" class="form-control" id="authLoginEmail" placeholder="tucorreo@dominio.com">
+                <label>📧 Correo Electrónico</label>
+                <input type="email" class="form-control" id="authLoginEmail" placeholder="tucorreo@gmail.com / hotmail.com">
             </div>
             <div class="form-group">
                 <label>🔒 Contraseña</label>
@@ -3711,37 +3708,21 @@ function openUserAuthModal(afterAuthCb, defaultTab) {
             <button type="button" class="btn btn-gold" id="btnSubmitPasswordLogin" style="width:100%;" onclick="submitPasswordLogin()">
                 🔓 INICIAR SESIÓN
             </button>
-
-            <div class="auth-divider"><span>O inicia rápido con Google</span></div>
-
-            <div class="auth-google-box">
-                <div id="googleSignInBtnWrapLogin" style="display:flex;justify-content:center;"></div>
-                <button type="button" class="btn-google-fallback" id="btnGoogleFallbackLogin" onclick="handleGoogleAuthAction()">
-                    <span style="font-weight:900;color:#4285F4;font-size:1.05rem;">G</span>
-                    <span>Continuar con Google</span>
-                </button>
+            <div style="text-align:center;margin-top:14px;font-size:0.84rem;color:var(--text-secondary);">
+                ¿Eres nuevo? <button type="button" class="btn btn-sm btn-outline" style="margin-left:6px;" onclick="switchAuthModalTab('register')">Crear cuenta</button>
             </div>
         </div>
 
-        <!-- TAB 2: REGISTRARSE (GOOGLE SIN PIN / OTRO CORREO CON PIN) -->
+        <!-- TAB 2: REGISTRARSE (CUALQUIER CORREO CON PIN DE CONFIRMACIÓN) -->
         <div id="authRegisterPane" style="display:${activeTab === 'register' ? 'block' : 'none'};">
-            <div style="padding:12px;border-radius:10px;background:rgba(0,229,255,0.05);border:1px solid rgba(0,229,255,0.22);margin-bottom:14px;">
-                <div style="font-size:0.8rem;font-weight:700;color:var(--cyan-neon);margin-bottom:8px;">
-                    OPCIÓN 1: ENLAZAR CON GOOGLE (SIN PIN DE CONFIRMACIÓN)
-                </div>
-                <div id="googleSignInBtnWrapReg" style="display:flex;justify-content:center;"></div>
-                <button type="button" class="btn-google-fallback" id="btnGoogleFallbackReg" onclick="handleGoogleAuthAction()">
-                    <span style="font-weight:900;color:#4285F4;font-size:1.05rem;">G</span>
-                    <span>Registrarse / Enlazar con Google</span>
-                </button>
-            </div>
-
-            <div class="auth-divider"><span>O registrarse con otro correo (requiere PIN)</span></div>
+            <p style="font-size:0.82rem;color:var(--text-secondary);margin-bottom:12px;">
+                Ingresa cualquier correo electrónico (Gmail, Hotmail, Outlook, etc.) para recibir un PIN de 6 dígitos y crear tu contraseña y perfil.
+            </p>
 
             <div class="form-group">
                 <label>📧 Tu Correo Electrónico</label>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                    <input type="email" class="form-control" id="authRegEmail" placeholder="tucorreo@hotmail.com / outlook.com" style="flex:1;min-width:185px;">
+                    <input type="email" class="form-control" id="authRegEmail" placeholder="tucorreo@dominio.com" style="flex:1;min-width:185px;">
                     <button type="button" class="btn btn-cyan" id="btnSendAuthCode" onclick="requestRegEmailPin()">
                         📨 Enviar PIN
                     </button>
@@ -3768,6 +3749,10 @@ function openUserAuthModal(afterAuthCb, defaultTab) {
                     <input type="text" class="form-control" id="authRegNick" placeholder="Tu nick exacto en MLBB">
                 </div>
                 <div class="form-group">
+                    <label>🆔 ID del Juego (Mobile Legends)</label>
+                    <input type="text" class="form-control" id="authRegGameId" placeholder="Ej: 123456789 (1234)">
+                </div>
+                <div class="form-group">
                     <label>📱 Número de Teléfono con WhatsApp</label>
                     <input type="tel" class="form-control" id="authRegTelefono" placeholder="Ej: +51 987654321">
                 </div>
@@ -3782,48 +3767,16 @@ function openUserAuthModal(afterAuthCb, defaultTab) {
                 </div>
             </div>
         </div>
-
-        <!-- PASO EXTRA: ENLAZAR NUEVA CUENTA GOOGLE (CREAR CONTRASEÑA + DATOS, SIN PIN) -->
-        <div id="authGoogleProfileStep" style="display:none;">
-            <div style="padding:12px;background:rgba(0,230,118,0.08);border:1px solid rgba(0,230,118,0.35);border-radius:8px;margin-bottom:14px;font-size:0.85rem;">
-                ✅ Cuenta Google enlazada: <strong id="authGoogleEmailLabel" class="text-cyan"></strong> (no necesita PIN)
-            </div>
-            <p style="font-size:0.84rem;color:var(--text-secondary);margin-bottom:14px;">
-                Crea una contraseña para tu cuenta y completa tus datos de jugador:
-            </p>
-            <div class="form-group">
-                <label>🔒 Crea una Contraseña (mín. 6 caracteres)</label>
-                <input type="password" class="form-control" id="authGooglePassword" placeholder="Para entrar también con correo y contraseña">
-            </div>
-            <div class="form-group">
-                <label>Nombre Completo</label>
-                <input type="text" class="form-control" id="authGoogleNombre" placeholder="Tu nombre real">
-            </div>
-            <div class="form-group">
-                <label>Nick en el Juego (Mobile Legends)</label>
-                <input type="text" class="form-control" id="authGoogleNick" placeholder="Tu nick exacto en MLBB">
-            </div>
-            <div class="form-group">
-                <label>📱 Número de Teléfono con WhatsApp</label>
-                <input type="tel" class="form-control" id="authGoogleTelefono" placeholder="Ej: +51 987654321">
-            </div>
-            <button type="button" class="btn btn-gold" id="btnCompleteGoogleReg" style="width:100%;" onclick="submitGoogleProfileComplete()">
-                ⚡ ENLAZAR CUENTA Y ENTRAR
-            </button>
-        </div>
     `;
 
     modal.classList.add('active');
-    _initGoogleSignInButtons();
 }
 
 function switchAuthModalTab(tab) {
     const loginPane = document.getElementById('authLoginPane');
     const regPane = document.getElementById('authRegisterPane');
-    const profStep = document.getElementById('authGoogleProfileStep');
     const btnL = document.getElementById('tabBtnAuthLogin');
     const btnR = document.getElementById('tabBtnAuthRegister');
-    if (profStep) profStep.style.display = 'none';
     if (loginPane) loginPane.style.display = tab === 'login' ? 'block' : 'none';
     if (regPane) regPane.style.display = tab === 'register' ? 'block' : 'none';
     if (btnL) btnL.classList.toggle('active', tab === 'login');
@@ -3863,140 +3816,6 @@ function submitPasswordLogin() {
             showToast('Error: ' + e.message, 'error');
         })
         .loginUsuario(email, pass);
-}
-
-function _initGoogleSignInButtons() {
-    const isAndroid = Boolean(window.CoreAndroid && typeof window.CoreAndroid.requestNativeGoogleSignIn === 'function');
-    const targets = [
-        { wrapId: 'googleSignInBtnWrapLogin', fallbackId: 'btnGoogleFallbackLogin', text: 'continue_with' },
-        { wrapId: 'googleSignInBtnWrapReg', fallbackId: 'btnGoogleFallbackReg', text: 'signup_with' }
-    ];
-
-    targets.forEach(cfg => {
-        const wrap = document.getElementById(cfg.wrapId);
-        const fallbackBtn = document.getElementById(cfg.fallbackId);
-        if (!wrap) return;
-
-        if (!isAndroid && googleClientIdConfig && window.google && window.google.accounts && window.google.accounts.id) {
-            try {
-                window.google.accounts.id.initialize({
-                    client_id: googleClientIdConfig,
-                    callback: handleGoogleCredentialResponse
-                });
-                wrap.innerHTML = '';
-                window.google.accounts.id.renderButton(wrap, {
-                    theme: 'filled_black',
-                    size: 'large',
-                    width: 290,
-                    text: cfg.text,
-                    locale: 'es'
-                });
-                if (fallbackBtn) fallbackBtn.style.display = 'none';
-                return;
-            } catch (err) {
-                console.warn('GIS init warning:', err);
-            }
-        }
-        if (fallbackBtn) fallbackBtn.style.display = 'flex';
-    });
-}
-
-function handleGoogleAuthAction() {
-    if (window.CoreAndroid && typeof window.CoreAndroid.requestNativeGoogleSignIn === 'function') {
-        showToast('Abriendo selector de cuenta Google...', 'info');
-        window.CoreAndroid.requestNativeGoogleSignIn();
-        return;
-    }
-    if (googleClientIdConfig && window.google && window.google.accounts && window.google.accounts.id) {
-        _initGoogleSignInButtons();
-        window.google.accounts.id.prompt();
-        return;
-    }
-    showToast('Configura el Google OAuth Client ID en Admin > Configuración para habilitar el acceso directo con Google.', 'info');
-}
-
-window.onNativeGoogleTokenReceived = function(idToken) {
-    if (!idToken) return;
-    handleGoogleCredentialResponse({ credential: idToken });
-};
-
-function handleGoogleCredentialResponse(response) {
-    if (!response || !response.credential) {
-        showToast('No se pudo obtener la sesión de Google', 'error');
-        return;
-    }
-    pendingGoogleToken = response.credential;
-    showToast('Verificando cuenta de Google...', 'info');
-
-    google.script.run
-        .withSuccessHandler(r => {
-            if (!r || !r.success) {
-                showToast((r && r.message) || 'No se pudo validar tu cuenta Google', 'error');
-                return;
-            }
-            if (!r.isNew && r.user) {
-                saveUserSession(r.user);
-                closeUserAuthModal();
-                showToast(`¡Bienvenido de vuelta, ${r.user.nick}!`, 'success');
-                _runAfterUserAuth();
-            } else if (r.isNew && r.googleData) {
-                const loginPane = document.getElementById('authLoginPane');
-                const regPane = document.getElementById('authRegisterPane');
-                const tabsEl = document.getElementById('authModeTabs');
-                const profStep = document.getElementById('authGoogleProfileStep');
-                if (loginPane) loginPane.style.display = 'none';
-                if (regPane) regPane.style.display = 'none';
-                if (tabsEl) tabsEl.style.display = 'none';
-                if (profStep) profStep.style.display = 'block';
-                const lbl = document.getElementById('authGoogleEmailLabel');
-                if (lbl) lbl.textContent = r.googleData.email;
-                const nomEl = document.getElementById('authGoogleNombre');
-                if (nomEl && r.googleData.nombreSugerido) nomEl.value = r.googleData.nombreSugerido;
-            }
-        })
-        .withFailureHandler(e => showToast('Error: ' + e.message, 'error'))
-        .loginConGoogleToken(response.credential);
-}
-
-function submitGoogleProfileComplete() {
-    const password = (document.getElementById('authGooglePassword')?.value || '').trim();
-    const nombre = (document.getElementById('authGoogleNombre')?.value || '').trim();
-    const nick = (document.getElementById('authGoogleNick')?.value || '').trim();
-    const telefono = (document.getElementById('authGoogleTelefono')?.value || '').trim();
-    const btn = document.getElementById('btnCompleteGoogleReg');
-
-    if (password.length < 6) {
-        showToast('Crea una contraseña de al menos 6 caracteres', 'error');
-        return;
-    }
-    if (!nombre || !nick || !telefono) {
-        showToast('Completa tu nombre, nick del juego y número con WhatsApp', 'error');
-        return;
-    }
-    if (!pendingGoogleToken) {
-        showToast('La sesión de Google expiró, vuelve a intentarlo', 'error');
-        return;
-    }
-
-    if (btn) { btn.disabled = true; btn.textContent = '⏳ Enlazando cuenta...'; }
-    google.script.run
-        .withSuccessHandler(r => {
-            if (btn) { btn.disabled = false; btn.textContent = '⚡ ENLAZAR CUENTA Y ENTRAR'; }
-            if (r && r.success && r.user) {
-                pendingGoogleToken = null;
-                saveUserSession(r.user);
-                closeUserAuthModal();
-                showToast(`¡Cuenta Google enlazada! Bienvenido, ${r.user.nick}`, 'success');
-                _runAfterUserAuth();
-            } else {
-                showToast((r && r.message) || 'No se pudo completar el registro', 'error');
-            }
-        })
-        .withFailureHandler(e => {
-            if (btn) { btn.disabled = false; btn.textContent = '⚡ ENLAZAR CUENTA Y ENTRAR'; }
-            showToast('Error: ' + e.message, 'error');
-        })
-        .completarRegistroGoogle(pendingGoogleToken, password, nombre, nick, telefono);
 }
 
 function requestRegEmailPin() {
@@ -4046,6 +3865,8 @@ function submitEmailRegisterComplete() {
     const password = (document.getElementById('authRegPassword')?.value || '').trim();
     const nombre = (document.getElementById('authRegNombre')?.value || '').trim();
     const nick = (document.getElementById('authRegNick')?.value || '').trim();
+    const rawGameId = (document.getElementById('authRegGameId')?.value || '').trim();
+    const gameId = parseAndNormalizeMLBBId(rawGameId);
     const telefono = (document.getElementById('authRegTelefono')?.value || '').trim();
     const btn = document.getElementById('btnVerifyAuthCode');
 
@@ -4059,6 +3880,10 @@ function submitEmailRegisterComplete() {
     }
     if (!nombre || !nick || !telefono) {
         showToast('Completa tu Nombre, Nick en el juego y Teléfono con WhatsApp', 'error');
+        return;
+    }
+    if (!gameId) {
+        showToast('Ingresa tu ID del Juego válido en formato: 123456789 (1234)', 'error');
         return;
     }
 
@@ -4079,7 +3904,7 @@ function submitEmailRegisterComplete() {
             if (btn) { btn.disabled = false; btn.textContent = '✅ CREAR CUENTA Y ENTRAR'; }
             showToast('Error: ' + e.message, 'error');
         })
-        .completarRegistroCorreo(email, codigo, password, nombre, nick, telefono);
+        .completarRegistroCorreo(email, codigo, password, nombre, nick, telefono, gameId);
 }
 
 function _runAfterUserAuth() {
@@ -4128,6 +3953,10 @@ function openUserProfileModal() {
             <input type="text" class="form-control" id="profNick" value="${escapeHtml(currentUser.nick || '')}">
         </div>
         <div class="form-group">
+            <label>🆔 ID del Juego (Mobile Legends)</label>
+            <input type="text" class="form-control" id="profGameId" placeholder="Ej: 123456789 (1234)" value="${escapeHtml(currentUser.gameId || '')}">
+        </div>
+        <div class="form-group">
             <label>📱 Teléfono con WhatsApp</label>
             <input type="tel" class="form-control" id="profTelefono" value="${escapeHtml(currentUser.telefono || '')}">
         </div>
@@ -4171,11 +4000,17 @@ function requestProfileSecurityCode() {
     if (!currentUser) return;
     const nombre = document.getElementById('profNombre').value.trim();
     const nick = document.getElementById('profNick').value.trim();
+    const rawGameId = (document.getElementById('profGameId')?.value || '').trim();
+    const gameId = parseAndNormalizeMLBBId(rawGameId);
     const tel = document.getElementById('profTelefono').value.trim();
     const newPass = (document.getElementById('profNewPassword')?.value || '').trim();
 
     if (!nombre || !nick || !tel) {
         showToast('Completa nombre, nick del juego y WhatsApp antes de continuar', 'error');
+        return;
+    }
+    if (!gameId) {
+        showToast('Ingresa tu ID del Juego válido en formato: 123456789 (1234)', 'error');
         return;
     }
     if (newPass && newPass.length < 6) {
@@ -4210,6 +4045,8 @@ function submitProfileUpdate() {
     const codigo = document.getElementById('profSecurityCode').value.trim();
     const nombre = document.getElementById('profNombre').value.trim();
     const nick = document.getElementById('profNick').value.trim();
+    const rawGameId = (document.getElementById('profGameId')?.value || '').trim();
+    const gameId = parseAndNormalizeMLBBId(rawGameId);
     const telefono = document.getElementById('profTelefono').value.trim();
     const nuevoPassword = (document.getElementById('profNewPassword')?.value || '').trim();
     const btn = document.getElementById('btnSaveProfileChanges');
@@ -4220,6 +4057,10 @@ function submitProfileUpdate() {
     }
     if (!nombre || !nick || !telefono) {
         showToast('Nombre, nick del juego y teléfono WhatsApp son obligatorios', 'error');
+        return;
+    }
+    if (!gameId) {
+        showToast('Ingresa tu ID del Juego válido en formato: 123456789 (1234)', 'error');
         return;
     }
 
@@ -4241,5 +4082,5 @@ function submitProfileUpdate() {
             if (btn) { btn.disabled = false; btn.textContent = '💾 CONFIRMAR Y GUARDAR CAMBIOS'; }
             showToast('Error: ' + e.message, 'error');
         })
-        .actualizarPerfilUsuario(currentUser.email, codigo, nombre, nick, telefono, nuevoPassword);
+        .actualizarPerfilUsuario(currentUser.email, codigo, nombre, nick, telefono, nuevoPassword, gameId);
 }
