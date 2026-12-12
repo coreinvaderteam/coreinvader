@@ -828,11 +828,12 @@ function loadTorneoRegistro() {
 
 function renderTorneoForm(torneo) {
     const tipo = torneo.tipo;
-    const uNombre = currentUser ? escapeHtml(currentUser.nombre || '') : '';
-    const uNick = currentUser ? escapeHtml(currentUser.nick || '') : '';
-    const uGameId = currentUser ? escapeHtml(currentUser.gameId || '') : '';
-    const uTel = currentUser ? escapeHtml(currentUser.telefono || '') : '';
-    const uEmail = currentUser ? escapeHtml(currentUser.email || '') : '';
+    const isBootstrapAdmin = Boolean(currentUser && currentUser.email === 'admin');
+    const uNombre = (currentUser && !isBootstrapAdmin) ? escapeHtml(currentUser.nombre || '') : '';
+    const uNick = (currentUser && !isBootstrapAdmin) ? escapeHtml(currentUser.nick || '') : '';
+    const uGameId = (currentUser && !isBootstrapAdmin) ? escapeHtml(currentUser.gameId || '') : '';
+    const uTel = (currentUser && !isBootstrapAdmin) ? escapeHtml(currentUser.telefono || '') : '';
+    const uEmail = (currentUser && !isBootstrapAdmin && String(currentUser.email || '').includes('@')) ? escapeHtml(currentUser.email || '') : '';
 
     if (tipo === '1v1') {
         return `
@@ -1616,14 +1617,23 @@ function sendChat() {
         .sendChatMessage(nickname, message, avatar, senderEmail);
 }
 
-// ---- ADMIN LOGIN / LOGOUT ----
+// ---- ADMIN LOGIN / LOGOUT (UNIFICADO CON USUARIO Y ROLES) ----
 function openLoginModal() {
-    if (isAdmin) {
-        showSection('admin');
+    closeMobileMenu();
+    if (currentUser) {
+        _syncAdminRoleFromUser(currentUser);
+        if (isAdmin) {
+            showSection('admin');
+            return;
+        }
+        showToast('Tu cuenta no tiene rol de Moderador o Administrador', 'info');
         return;
     }
-    const modal = document.getElementById('loginModal');
-    if (modal) modal.classList.add('active');
+    openUserAuthModal(() => {
+        if (isAdmin) {
+            showSection('admin');
+        }
+    }, 'login');
 }
 
 function closeLoginModal() {
@@ -1632,8 +1642,10 @@ function closeLoginModal() {
 }
 
 function loginAdmin() {
-    const email = document.getElementById('adminUser').value.trim();
-    const password = document.getElementById('adminPass').value.trim();
+    const emailEl = document.getElementById('adminUser');
+    const passEl = document.getElementById('adminPass');
+    const email = emailEl ? emailEl.value.trim() : '';
+    const password = passEl ? passEl.value.trim() : '';
 
     if (!email || !password) {
         showToast('Ingresa usuario y contraseña', 'error');
@@ -1647,6 +1659,8 @@ function loginAdmin() {
                 adminRol = r.rol || 'admin';
                 adminInfo = r;
                 if (r.user) saveUserSession(r.user);
+                if (emailEl) emailEl.value = '';
+                if (passEl) passEl.value = '';
                 closeLoginModal();
                 showToast(`¡Bienvenido ${adminRol === 'moderador' ? 'Moderador' : 'Administrador'} ${r.nombre}!`, 'success');
                 showSection('admin');
@@ -1661,17 +1675,18 @@ function loginAdmin() {
 }
 
 function logoutAdmin() {
-    isAdmin = false;
-    adminInfo = null;
-    adminRol = 'admin';
-    showToast('Has cerrado sesión de administración', 'info');
-    showSection('inicio');
+    logoutUser();
 }
 
 // ---- ADMIN TABS ----
 function showAdminTab(tabId, btn) {
+    if (!isAdmin) {
+        showToast('No tienes permisos de administración', 'error');
+        showSection('inicio');
+        return;
+    }
     if (adminRol === 'moderador' && (tabId === 'admin-moderadores' || tabId === 'admin-notificaciones' || tabId === 'admin-config')) {
-        showToast('Solo el Administrador principal tiene acceso a esta sección', 'error');
+        showToast('Tu rol de Moderador solo tiene acceso a Torneos, Noticias, Banners y Solicitudes del Clan', 'error');
         return;
     }
 
@@ -3533,18 +3548,25 @@ function isUserAuthorized() {
 }
 
 function _syncAdminRoleFromUser(user) {
-    if (!user) return;
-    if (user.rol === 'admin' || user.rol === 'moderador') {
+    const rol = (user && user.rol) ? String(user.rol).trim().toLowerCase() : 'usuario';
+    if (rol === 'admin' || rol === 'moderador') {
         isAdmin = true;
-        adminRol = user.rol;
+        adminRol = rol;
         adminInfo = {
             success: true,
-            nombre: user.nombre || user.nick || 'Staff',
+            nombre: user.nombre || user.nick || (rol === 'moderador' ? 'Moderador' : 'Administrador'),
             email: user.email,
-            rol: user.rol,
+            rol: rol,
             user: user
         };
         _applyRolUI();
+    } else {
+        isAdmin = false;
+        adminRol = 'usuario';
+        adminInfo = null;
+        if (currentSection === 'admin') {
+            showSection('inicio');
+        }
     }
 }
 
@@ -3560,6 +3582,8 @@ function restoreUserSession() {
         }
     } catch (e) {
         currentUser = null;
+        isAdmin = false;
+        adminInfo = null;
     }
     updateUserNavUI();
 
@@ -3571,6 +3595,11 @@ function restoreUserSession() {
                     _syncAdminRoleFromUser(r.user);
                     try { localStorage.setItem('coreinvaders_user', JSON.stringify(r.user)); } catch (ex) {}
                     updateUserNavUI();
+                    try {
+                        if (window.CoreAndroid && typeof window.CoreAndroid.onUserSessionUpdated === 'function') {
+                            window.CoreAndroid.onUserSessionUpdated(JSON.stringify(r.user));
+                        }
+                    } catch (eBridge) {}
                 }
             })
             .getUsuarioPerfil(currentUser.email);
@@ -3595,7 +3624,7 @@ function logoutUser() {
     currentUser = null;
     isAdmin = false;
     adminInfo = null;
-    adminRol = 'admin';
+    adminRol = 'usuario';
     try {
         localStorage.removeItem('coreinvaders_user');
     } catch (e) {}
@@ -3617,16 +3646,34 @@ function logoutUser() {
 
 function updateUserNavUI() {
     const btn = document.getElementById('navUserBtn');
-    if (!btn) return;
-    if (currentUser) {
-        const display = currentUser.nick || currentUser.nombre || currentUser.email;
-        btn.innerHTML = `<span class="user-online-dot"></span> 👤 ${escapeHtml(display)}`;
-        btn.classList.add('is-logged-in');
-        btn.title = 'Ver o editar mi perfil (' + currentUser.email + ')';
-    } else {
-        btn.innerHTML = '👤 Iniciar Sesión';
-        btn.classList.remove('is-logged-in');
-        btn.title = 'Iniciar sesión o registrarse como jugador';
+    const adminItem = document.getElementById('navAdminItem');
+    const adminBtn = document.getElementById('navAdminBtn');
+
+    if (btn) {
+        if (currentUser) {
+            const display = currentUser.nick || currentUser.nombre || currentUser.email;
+            btn.innerHTML = `<span class="user-online-dot"></span> 👤 ${escapeHtml(display)}`;
+            btn.classList.add('is-logged-in');
+            btn.title = 'Ver o editar mi perfil (' + currentUser.email + ')';
+        } else {
+            btn.innerHTML = '👤 Iniciar Sesión';
+            btn.classList.remove('is-logged-in');
+            btn.title = 'Iniciar sesión o registrarse como jugador';
+        }
+    }
+
+    if (adminItem && adminBtn) {
+        const userRol = currentUser && currentUser.rol ? String(currentUser.rol).toLowerCase() : '';
+        if (isAdmin && (userRol === 'admin' || userRol === 'moderador' || adminRol === 'admin' || adminRol === 'moderador')) {
+            const effRol = (userRol === 'admin' || userRol === 'moderador') ? userRol : adminRol;
+            adminItem.style.display = 'list-item';
+            adminBtn.innerHTML = effRol === 'moderador' ? '🛡️ Panel Mod' : '👑 Panel Admin';
+            adminBtn.title = effRol === 'moderador'
+                ? 'Acceso Moderador (Torneos, Noticias, Banners y Clan)'
+                : 'Acceso Administrador Total';
+        } else {
+            adminItem.style.display = 'none';
+        }
     }
 }
 
@@ -3697,8 +3744,8 @@ function openUserAuthModal(afterAuthCb, defaultTab) {
         <!-- TAB 1: INICIAR SESIÓN (CUALQUIER CORREO + CONTRASEÑA) -->
         <div id="authLoginPane" style="display:${activeTab === 'login' ? 'block' : 'none'};">
             <div class="form-group">
-                <label>📧 Correo Electrónico</label>
-                <input type="email" class="form-control" id="authLoginEmail" placeholder="tucorreo@gmail.com / hotmail.com">
+                <label>📧 Correo Electrónico o Usuario</label>
+                <input type="text" inputmode="email" class="form-control" id="authLoginEmail" placeholder="tucorreo@gmail.com / hotmail.com">
             </div>
             <div class="form-group">
                 <label>🔒 Contraseña</label>
@@ -3932,8 +3979,15 @@ function openUserProfileModal() {
         ? '<span class="badge badge-cyan">G Google Enlazado</span>'
         : '<span class="badge badge-gold">📧 Correo Verificado</span>';
     const rolBadge = currentUser.rol === 'admin'
-        ? '<span class="badge-role badge-role-admin" style="margin-left:6px;">👑 Admin</span>'
-        : (currentUser.rol === 'moderador' ? '<span class="badge-role badge-role-mod" style="margin-left:6px;">🛡️ Moderador</span>' : '');
+        ? '<span class="badge-role badge-role-admin" style="margin-left:6px;">👑 Administrador (Acceso Total)</span>'
+        : (currentUser.rol === 'moderador' ? '<span class="badge-role badge-role-mod" style="margin-left:6px;">🛡️ Moderador (Acceso Parcial)</span>' : '');
+    const staffPanelBtn = (currentUser.rol === 'admin' || currentUser.rol === 'moderador')
+        ? `<div style="margin-bottom:16px;">
+             <button type="button" class="btn btn-gold" style="width:100%;" onclick="closeUserProfileModal(); showSection('admin');">
+               ${currentUser.rol === 'moderador' ? '🛡️ ABRIR PANEL DE MODERADOR' : '👑 ABRIR PANEL DE ADMINISTRACIÓN'}
+             </button>
+           </div>`
+        : '';
 
     content.innerHTML = `
         <h2 style="font-family:'Orbitron';color:var(--gold);font-size:1.15rem;margin-bottom:8px;text-align:center;">
@@ -3943,6 +3997,7 @@ function openUserProfileModal() {
             <div style="font-size:0.88rem;color:var(--text-secondary);margin-bottom:6px;">${escapeHtml(currentUser.email)}</div>
             ${methodBadge}${rolBadge}
         </div>
+        ${staffPanelBtn}
 
         <div class="form-group">
             <label>Nombre Completo</label>
