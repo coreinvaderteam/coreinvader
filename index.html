@@ -21,7 +21,7 @@
     <nav class="navbar" id="navbar">
         <div class="nav-container">
             <button type="button" class="nav-logo" onclick="showSection('inicio')">
-                <img src="https://raw.githubusercontent.com/takerfifero-ui/coreinvader/refs/heads/main/BANNER%20COREINVADER.png"
+                <img src="https://raw.githubusercontent.com/takerfifero-ui/coreinvader/refs/heads/main/Emblema%20ne%C3%B3n%20del%20invasor%20encapuchado.png"
                     alt="CoreInvaders" id="navLogoImg">
                 <div>
                     <span class="nav-logo-text">COREINVADERS</span>
@@ -61,6 +61,7 @@
             </ul>
         </div>
     </nav>
+    <div class="mobile-nav-backdrop" id="mobileNavBackdrop" onclick="closeMobileMenu()"></div>
 
     <!-- ============ LOGIN MODAL ============ -->
     <div class="modal-overlay" id="loginModal">
@@ -147,7 +148,7 @@
             <div class="hero-overlay"></div>
             <div class="hero-content">
                 <div class="hero-emblem-wrap">
-                    <img src="https://raw.githubusercontent.com/takerfifero-ui/coreinvader/refs/heads/main/Emblema%20c%C3%B3smico%20del%20invasor%20p%C3%BArpura%20circular.png"
+                    <img src="https://raw.githubusercontent.com/takerfifero-ui/coreinvader/refs/heads/main/Emblema%20ne%C3%B3n%20del%20invasor%20encapuchado.png"
                         alt="CoreInvaders Logo" class="hero-emblem" id="heroEmblemImg">
                 </div>
                 <h1 class="hero-title" id="heroTitle">COREINVADERS</h1>
@@ -372,7 +373,9 @@
                 <button type="button" class="admin-nav-item" onclick="showAdminTab('admin-clan', this)">⚔️ Solicitudes
                     Clan</button>
                 <button type="button" class="admin-nav-item" data-role="admin-only"
-                    onclick="showAdminTab('admin-moderadores', this)">🛡️ Moderadores</button>
+                    onclick="showAdminTab('admin-moderadores', this)">🛡️ Usuarios y Roles</button>
+                <button type="button" class="admin-nav-item" data-role="admin-only"
+                    onclick="showAdminTab('admin-notificaciones', this)">🔔 Notificaciones App</button>
                 <button type="button" class="admin-nav-item" data-role="admin-only"
                     onclick="showAdminTab('admin-config', this)">⚙️ Configuración</button>
                 <button type="button" class="admin-nav-item" style="color:var(--red-neon);" onclick="logoutAdmin()">🚪
@@ -530,28 +533,37 @@
                     <div id="adminClanList"></div>
                 </div>
 
-                <!-- TAB: MODERADORES (Solo Admin) -->
+                <!-- TAB: USUARIOS Y ROLES UNIFICADOS (Solo Admin) -->
                 <div class="admin-tab" id="admin-moderadores">
-                    <h2>🛡️ Gestión de Moderadores</h2>
+                    <h2>🛡️ Gestión Unificada de Usuarios y Roles</h2>
                     <div class="card mb-20">
                         <h3 style="color:var(--gold);font-family:'Orbitron';font-size:0.9rem;margin-bottom:15px;">
-                            CREAR USUARIO ADMINISTRADOR / MODERADOR</h3>
+                            CREAR NUEVO USUARIO / ASIGNAR ROL</h3>
                         <div class="form-group">
                             <label>Usuario o Correo Electrónico</label>
                             <input type="text" class="form-control" id="modEmail"
-                                placeholder="ej: mod1 o mod1@gmail.com">
+                                placeholder="ej: jugador@gmail.com o mod1">
                         </div>
                         <div class="form-group">
                             <label>Nombre</label>
                             <input type="text" class="form-control" id="modNombre" placeholder="Nombre visible">
                         </div>
                         <div class="form-group">
+                            <label>Nick en el Juego (opcional)</label>
+                            <input type="text" class="form-control" id="modNick" placeholder="Nick MLBB">
+                        </div>
+                        <div class="form-group">
+                            <label>WhatsApp (opcional)</label>
+                            <input type="text" class="form-control" id="modTelefono" placeholder="+51 999 999 999">
+                        </div>
+                        <div class="form-group">
                             <label>Contraseña</label>
-                            <input type="password" class="form-control" id="modPassword" placeholder="••••••••">
+                            <input type="password" class="form-control" id="modPassword" placeholder="Mínimo 4 caracteres">
                         </div>
                         <div class="form-group">
                             <label>Rol y Permisos</label>
                             <select class="form-control" id="modRol">
+                                <option value="usuario">👤 Usuario (Torneos y Chat Global)</option>
                                 <option value="moderador">🛡️ Moderador (Torneos, Noticias, Banners y Clan)</option>
                                 <option value="admin">👑 Administrador (Acceso Total)</option>
                             </select>
@@ -560,10 +572,67 @@
                             USUARIO</button>
                     </div>
 
-                    <h3 style="color:var(--cyan-neon);font-family:'Orbitron';font-size:0.9rem;margin-bottom:15px;">
-                        USUARIOS REGISTRADOS</h3>
-                    <div class="card" style="overflow-x:auto;">
-                        <div id="adminModeradoresList"></div>
+                    <div class="card">
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+                            <h3 style="color:var(--cyan-neon);font-family:'Orbitron';font-size:0.9rem;margin:0;">
+                                TODOS LOS USUARIOS REGISTRADOS (LISTA ÚNICA)</h3>
+                            <input type="text" class="form-control" id="adminUserSearch"
+                                placeholder="🔍 Filtrar por nombre, nick, correo o rol..."
+                                oninput="filterAdminUsersList()"
+                                style="max-width:280px;padding:8px 12px;font-size:0.85rem;">
+                        </div>
+                        <div id="adminModeradoresList" style="overflow-x:auto;"></div>
+                    </div>
+                </div>
+
+                <!-- TAB: NOTIFICACIONES APP (Solo Admin) -->
+                <div class="admin-tab" id="admin-notificaciones">
+                    <h2>🔔 Enviar Notificaciones desde la App</h2>
+                    <div class="card">
+                        <p style="color:var(--text-secondary);font-size:0.88rem;margin-bottom:16px;">
+                            Envía avisos push instantáneos a la app Android de CoreInvaders (general para todos o solo a usuarios seleccionados).
+                        </p>
+                        <div class="form-group">
+                            <label>Alcance de la Notificación</label>
+                            <select class="form-control" id="notifAdminScope" onchange="toggleNotifAdminTargetPicker()">
+                                <option value="ALL">📢 General — Todos los usuarios de la app</option>
+                                <option value="SPECIFIC">🎯 Usuarios Específicos — Seleccionar destinatarios</option>
+                            </select>
+                        </div>
+                        <div id="notifSpecificPickerWrap" class="notif-user-picker" style="display:none;">
+                            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+                                <label style="margin:0;color:var(--cyan-neon);font-weight:700;">Selecciona los usuarios destinatarios:</label>
+                                <input type="text" class="form-control" id="notifUserFilter"
+                                    placeholder="Buscar usuario o correo..."
+                                    oninput="filterNotifUserPicker()"
+                                    style="max-width:240px;padding:6px 10px;font-size:0.82rem;">
+                            </div>
+                            <div id="notifUsersChecklist" class="notif-users-checklist"></div>
+                        </div>
+                        <div class="form-group">
+                            <label>Título de la Notificación</label>
+                            <input type="text" class="form-control" id="notifAdminTitulo"
+                                placeholder="Ej: ⚡ ¡Final en Vivo en 15 minutos!">
+                        </div>
+                        <div class="form-group">
+                            <label>Mensaje</label>
+                            <textarea class="form-control" id="notifAdminMensaje" rows="4"
+                                placeholder="Escribe el mensaje que aparecerá en la notificación del celular..."></textarea>
+                        </div>
+                        <div class="form-group">
+                            <label>URL de Imagen adjunta (opcional)</label>
+                            <input type="text" class="form-control" id="notifAdminImagen"
+                                placeholder="https://... (banner o captura opcional)">
+                        </div>
+                        <div class="form-group" style="display:flex;align-items:center;gap:10px;">
+                            <input type="checkbox" id="notifAdminAlsoEmail" style="width:18px;height:18px;accent-color:var(--cyan-neon);">
+                            <label for="notifAdminAlsoEmail" style="margin:0;cursor:pointer;color:var(--text-primary);font-weight:500;">
+                                Enviar también una copia por correo electrónico
+                            </label>
+                        </div>
+                        <button type="button" class="btn btn-gold" id="btnEnviarNotifAdmin" onclick="enviarNotificacionAdminSubmit()">
+                            🔔 ENVIAR NOTIFICACIÓN APP
+                        </button>
                     </div>
                 </div>
 
@@ -626,6 +695,30 @@
             <button type="button" class="footer-btn" onclick="showSection('chat')">Chat Global</button>
         </div>
     </footer>
+
+    <!-- ============ MOBILE BOTTOM NAVIGATION ============ -->
+    <nav class="mobile-bottom-nav" id="mobileBottomNav" aria-label="Menú inferior móvil">
+        <button type="button" class="bottom-nav-btn active" data-bnav="inicio" onclick="handleBottomNav('inicio')">
+            <span class="bnav-ico">🏠</span>
+            <span class="bnav-lbl">Inicio</span>
+        </button>
+        <button type="button" class="bottom-nav-btn" data-bnav="noticias" onclick="handleBottomNav('noticias')">
+            <span class="bnav-ico">📰</span>
+            <span class="bnav-lbl">Noticias</span>
+        </button>
+        <button type="button" class="bottom-nav-btn" data-bnav="torneos" onclick="openTorneosFromBottomNav()">
+            <span class="bnav-ico">🏆</span>
+            <span class="bnav-lbl">Torneos</span>
+        </button>
+        <button type="button" class="bottom-nav-btn" data-bnav="chat" onclick="handleBottomNav('chat')">
+            <span class="bnav-ico">💬</span>
+            <span class="bnav-lbl">Chat</span>
+        </button>
+        <button type="button" class="bottom-nav-btn" data-bnav="menu" onclick="toggleMenu()">
+            <span class="bnav-ico">☰</span>
+            <span class="bnav-lbl">Menú</span>
+        </button>
+    </nav>
 
     <script src="script.js"></script>
 </body>
