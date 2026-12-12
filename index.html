@@ -6,7 +6,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CoreInvaders — Mobile Legends Bang Bang</title>
     <link rel="stylesheet" href="styles.css">
-    <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 
 <body>
@@ -553,6 +552,10 @@
                             <input type="text" class="form-control" id="modNick" placeholder="Nick MLBB">
                         </div>
                         <div class="form-group">
+                            <label>ID del Juego MLBB (opcional)</label>
+                            <input type="text" class="form-control" id="modGameId" placeholder="Ej: 123456789 (1234)">
+                        </div>
+                        <div class="form-group">
                             <label>WhatsApp (opcional)</label>
                             <input type="text" class="form-control" id="modTelefono" placeholder="+51 999 999 999">
                         </div>
@@ -670,11 +673,6 @@
                             <label>Texto del Footer</label>
                             <input type="text" class="form-control" id="configFooterText"
                                 placeholder="⚔️ Mobile Legends Bang Bang — Comunidad Gamer ⚔️">
-                        </div>
-                        <div class="form-group">
-                            <label>Google OAuth Client ID <span style="color:var(--cyan-neon);font-size:0.78rem;">(opcional — activa Login 1-clic con Google en GitHub Pages)</span></label>
-                            <input type="text" class="form-control" id="configGoogleClientId"
-                                placeholder="1234567890-abcdefg.apps.googleusercontent.com">
                         </div>
                         <button type="button" class="btn btn-gold" onclick="guardarConfig()">💾 GUARDAR CAMBIOS</button>
                     </div>
