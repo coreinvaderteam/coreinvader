@@ -113,6 +113,8 @@ let torneoAutoRefreshInterval = null;
 // ---- INICIALIZACIÓN INMEDIATA ----
 function initApp() {
     restoreUserSession();
+    _syncMobileDrawerPortal();
+    window.addEventListener('resize', _syncMobileDrawerPortal);
     try {
         createParticles();
     } catch (e) {
@@ -251,7 +253,24 @@ function showSection(section) {
     }
 }
 
+function _syncMobileDrawerPortal() {
+    const nav = document.getElementById('navLinks');
+    const navContainer = document.querySelector('#navbar .nav-container');
+    if (!nav || !navContainer) return;
+    if (window.innerWidth <= 1024) {
+        if (nav.parentElement !== document.body) {
+            document.body.appendChild(nav);
+        }
+    } else {
+        closeMobileMenu();
+        if (nav.parentElement !== navContainer) {
+            navContainer.appendChild(nav);
+        }
+    }
+}
+
 function toggleMenu() {
+    _syncMobileDrawerPortal();
     const nav = document.getElementById('navLinks');
     const btn = document.getElementById('hamburger');
     const backdrop = document.getElementById('mobileNavBackdrop');
