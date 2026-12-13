@@ -93,6 +93,159 @@ const GOOGLE_SCRIPT_API_URL = "https://script.google.com/macros/s/AKfycby4fH0H1G
     });
 })();
 
+// ---- GLOBAL COMPACT GIF LOADER PARA TODAS LAS PETICIONES ----
+const OFFICIAL_LOADING_GIF_URL = (typeof location !== 'undefined' && location.hostname === 'appassets.androidplatform.net')
+    ? 'loading_logo.gif'
+    : 'https://raw.githubusercontent.com/coreinvaderteam/coreinvader/refs/heads/main/logo%20gif%20de%20carga.gif';
+
+let _activeLoaderCount = 0;
+let _loaderSafetyTimer = null;
+
+function showGlobalLoader(label) {
+    _activeLoaderCount++;
+    const overlay = document.getElementById('globalLoadingOverlay');
+    const txt = document.getElementById('globalLoadingText');
+    const img = document.getElementById('globalLoadingImg');
+    if (img && img.getAttribute('src') !== OFFICIAL_LOADING_GIF_URL) {
+        img.src = OFFICIAL_LOADING_GIF_URL;
+    }
+    if (txt) txt.textContent = label || 'Cargando...';
+    if (overlay) {
+        overlay.classList.add('active');
+        overlay.setAttribute('aria-hidden', 'false');
+    }
+    if (_loaderSafetyTimer) clearTimeout(_loaderSafetyTimer);
+    _loaderSafetyTimer = setTimeout(() => {
+        _activeLoaderCount = 0;
+        const ov = document.getElementById('globalLoadingOverlay');
+        if (ov) {
+            ov.classList.remove('active');
+            ov.setAttribute('aria-hidden', 'true');
+        }
+    }, 30000);
+}
+
+function hideGlobalLoader() {
+    _activeLoaderCount = Math.max(0, _activeLoaderCount - 1);
+    if (_activeLoaderCount === 0) {
+        if (_loaderSafetyTimer) {
+            clearTimeout(_loaderSafetyTimer);
+            _loaderSafetyTimer = null;
+        }
+        const overlay = document.getElementById('globalLoadingOverlay');
+        if (overlay) {
+            overlay.classList.remove('active');
+            overlay.setAttribute('aria-hidden', 'true');
+        }
+    }
+}
+
+(function () {
+    if (typeof window === 'undefined' || !window.google || !window.google.script || !window.google.script.run || window.google.script.run.__loaderWrapped) {
+        return;
+    }
+    const baseRun = window.google.script.run;
+    const SILENT_API_ACTIONS = new Set([
+        'getChatMessages',
+        'getUsuarioPerfil',
+        'registrarDispositivoApp',
+        'getNotificacionesAppUsuario'
+    ]);
+    const ACTION_LOADING_LABELS = {
+        loginUsuario: 'Iniciando sesión...',
+        loginAdmin: 'Iniciando sesión...',
+        iniciarRegistroCorreo: 'Enviando PIN...',
+        completarRegistroCorreo: 'Creando cuenta...',
+        solicitarCodigoSeguridadPerfil: 'Enviando código...',
+        actualizarPerfilUsuario: 'Guardando perfil...',
+        iniciarRegistroTorneoConPin: 'Enviando PIN...',
+        verificarPinYRegistrarTorneo: 'Registrando en torneo...',
+        registrarParticipante: 'Registrando...',
+        crearTorneo: 'Creando torneo...',
+        editarTorneo: 'Guardando torneo...',
+        eliminarTorneo: 'Eliminando torneo...',
+        cambiarEstadoTorneo: 'Actualizando torneo...',
+        realizarSorteo: 'Generando sorteo...',
+        eliminarFixture: 'Eliminando fixture...',
+        guardarHoraMatch: 'Guardando horario...',
+        guardarClaseMatch: 'Guardando clase...',
+        guardarResultadoMatch: 'Guardando resultado...',
+        enviarComunicadoTorneo: 'Enviando comunicado...',
+        enviarNotificacionAdminApp: 'Enviando notificación...',
+        crearUsuarioModerador: 'Creando usuario...',
+        cambiarRolUsuario: 'Actualizando rol...',
+        eliminarUsuarioAdmin: 'Eliminando usuario...',
+        guardarConfig: 'Guardando configuración...',
+        setConfig: 'Guardando configuración...',
+        crearNoticia: 'Publicando noticia...',
+        editarNoticia: 'Guardando noticia...',
+        eliminarNoticia: 'Eliminando noticia...',
+        agregarBanner: 'Guardando banner...',
+        eliminarBanner: 'Eliminando banner...',
+        registrarClan: 'Enviando solicitud...',
+        responderSolicitudClan: 'Procesando solicitud...',
+        sendChatMessage: 'Enviando mensaje...'
+    };
+
+    function wrapChain(state, isSilent) {
+        return new Proxy({}, {
+            get(_, prop) {
+                if (prop === '__loaderWrapped') return true;
+                if (prop === 'withSuccessHandler') {
+                    return fn => wrapChain({ ...state, onSuccess: fn }, isSilent);
+                }
+                if (prop === 'withFailureHandler') {
+                    return fn => wrapChain({ ...state, onFailure: fn }, isSilent);
+                }
+                if (prop === 'withUserObject') {
+                    return obj => wrapChain({ ...state, hasUserObj: true, userObj: obj }, isSilent);
+                }
+                return function (...args) {
+                    const actionName = String(prop);
+                    const silentCall = isSilent || SILENT_API_ACTIONS.has(actionName);
+                    let done = false;
+                    const finish = () => {
+                        if (done) return;
+                        done = true;
+                        if (!silentCall) hideGlobalLoader();
+                    };
+                    if (!silentCall) {
+                        showGlobalLoader(ACTION_LOADING_LABELS[actionName] || 'Cargando...');
+                    }
+                    let runner = baseRun;
+                    if (state.hasUserObj && typeof runner.withUserObject === 'function') {
+                        runner = runner.withUserObject(state.userObj);
+                    }
+                    runner = runner.withSuccessHandler(function (res, userObj) {
+                        finish();
+                        if (typeof state.onSuccess === 'function') state.onSuccess(res, userObj);
+                    });
+                    runner = runner.withFailureHandler(function (err, userObj) {
+                        finish();
+                        if (typeof state.onFailure === 'function') state.onFailure(err, userObj);
+                        else if (typeof showToast === 'function') showToast((err && err.message) || 'Error de conexión', 'error');
+                    });
+                    try {
+                        return runner[prop](...args);
+                    } catch (callErr) {
+                        finish();
+                        throw callErr;
+                    }
+                };
+            }
+        });
+    }
+
+    window.google.script.run = new Proxy({}, {
+        get(_, prop) {
+            if (prop === '__loaderWrapped') return true;
+            const silentNow = Boolean(window._silentNextApiCall);
+            window._silentNextApiCall = false;
+            return wrapChain({ onSuccess: null, onFailure: null, hasUserObj: false, userObj: undefined }, silentNow)[prop];
+        }
+    });
+})();
+
 // ============================================================
 // COREINVADERS — Frontend JavaScript
 // ============================================================
@@ -2674,6 +2827,7 @@ function _fetchAndRenderTorneoDetalle(torneoId) {
 }
 
 function _silentRefreshBracket(torneoId) {
+    window._silentNextApiCall = true;
     google.script.run
         .withSuccessHandler(fixture => {
             if (!fixture) return;
