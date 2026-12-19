@@ -16,6 +16,16 @@
     <!-- ============ TOAST NOTIFICATIONS ============ -->
     <div class="toast-container" id="toastContainer"></div>
 
+    <!-- ============ GLOBAL COMPACT LOADING OVERLAY ============ -->
+    <div class="global-loading-overlay" id="globalLoadingOverlay" aria-hidden="true">
+        <div class="global-loading-box">
+            <img src="https://raw.githubusercontent.com/coreinvaderteam/coreinvader/refs/heads/main/logo%20gif%20de%20carga.gif"
+                onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='loading_logo.gif';}"
+                alt="Cargando..." class="global-loading-gif" id="globalLoadingImg">
+            <div class="global-loading-text" id="globalLoadingText">Cargando...</div>
+        </div>
+    </div>
+
     <!-- ============ NAVBAR ============ -->
     <nav class="navbar" id="navbar">
         <div class="nav-container">
@@ -56,7 +66,8 @@
                         👤 Iniciar Sesión
                     </button>
                 </li>
-                <li id="navAdminItem" style="display:none;"><button type="button" class="nav-admin-btn" id="navAdminBtn" onclick="openLoginModal()">👑 Panel Admin</button></li>
+                <li id="navAdminItem" style="display:none;"><button type="button" class="nav-admin-btn" id="navAdminBtn"
+                        onclick="openLoginModal()">👑 Panel Admin</button></li>
             </ul>
         </div>
     </nav>
@@ -69,7 +80,8 @@
             <h2>🔐 PANEL ADMIN</h2>
             <div class="form-group">
                 <label>Correo o Usuario</label>
-                <input type="text" class="form-control" id="adminUser" placeholder="correo@dominio.com" autocomplete="off">
+                <input type="text" class="form-control" id="adminUser" placeholder="correo@dominio.com"
+                    autocomplete="off">
             </div>
             <div class="form-group">
                 <label>Contraseña</label>
@@ -134,6 +146,14 @@
         <div class="modal">
             <button type="button" class="modal-close" onclick="closeUserProfileModal()">✕</button>
             <div id="userProfileModalContent"></div>
+        </div>
+    </div>
+
+    <!-- ============ PLAYER PICKER MODAL (3v3 / 5v5) ============ -->
+    <div class="modal-overlay" id="playerPickerModal">
+        <div class="modal" style="max-width:520px;">
+            <button type="button" class="modal-close" onclick="closePlayerPickerModal()">✕</button>
+            <div id="playerPickerModalContent"></div>
         </div>
     </div>
 
@@ -563,7 +583,8 @@
                         </div>
                         <div class="form-group">
                             <label>Contraseña</label>
-                            <input type="password" class="form-control" id="modPassword" placeholder="Mínimo 4 caracteres">
+                            <input type="password" class="form-control" id="modPassword"
+                                placeholder="Mínimo 4 caracteres">
                         </div>
                         <div class="form-group">
                             <label>Rol y Permisos</label>
@@ -578,7 +599,8 @@
                     </div>
 
                     <div class="card">
-                        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+                        <div
+                            style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
                             <h3 style="color:var(--cyan-neon);font-family:'Orbitron';font-size:0.9rem;margin:0;">
                                 TODOS LOS USUARIOS REGISTRADOS (LISTA ÚNICA)</h3>
                             <input type="text" class="form-control" id="adminUserSearch"
@@ -595,7 +617,8 @@
                     <h2>🔔 Enviar Notificaciones desde la App</h2>
                     <div class="card">
                         <p style="color:var(--text-secondary);font-size:0.88rem;margin-bottom:16px;">
-                            Envía avisos push instantáneos a la app Android de CoreInvaders (general para todos o solo a usuarios seleccionados).
+                            Envía avisos push instantáneos a la app Android de CoreInvaders (general para todos o solo a
+                            usuarios seleccionados).
                         </p>
                         <div class="form-group">
                             <label>Alcance de la Notificación</label>
@@ -605,11 +628,12 @@
                             </select>
                         </div>
                         <div id="notifSpecificPickerWrap" class="notif-user-picker" style="display:none;">
-                            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
-                                <label style="margin:0;color:var(--cyan-neon);font-weight:700;">Selecciona los usuarios destinatarios:</label>
+                            <div
+                                style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+                                <label style="margin:0;color:var(--cyan-neon);font-weight:700;">Selecciona los usuarios
+                                    destinatarios:</label>
                                 <input type="text" class="form-control" id="notifUserFilter"
-                                    placeholder="Buscar usuario o correo..."
-                                    oninput="filterNotifUserPicker()"
+                                    placeholder="Buscar usuario o correo..." oninput="filterNotifUserPicker()"
                                     style="max-width:240px;padding:6px 10px;font-size:0.82rem;">
                             </div>
                             <div id="notifUsersChecklist" class="notif-users-checklist"></div>
@@ -630,12 +654,15 @@
                                 placeholder="https://... (banner o captura opcional)">
                         </div>
                         <div class="form-group" style="display:flex;align-items:center;gap:10px;">
-                            <input type="checkbox" id="notifAdminAlsoEmail" style="width:18px;height:18px;accent-color:var(--cyan-neon);">
-                            <label for="notifAdminAlsoEmail" style="margin:0;cursor:pointer;color:var(--text-primary);font-weight:500;">
+                            <input type="checkbox" id="notifAdminAlsoEmail"
+                                style="width:18px;height:18px;accent-color:var(--cyan-neon);">
+                            <label for="notifAdminAlsoEmail"
+                                style="margin:0;cursor:pointer;color:var(--text-primary);font-weight:500;">
                                 Enviar también una copia por correo electrónico
                             </label>
                         </div>
-                        <button type="button" class="btn btn-gold" id="btnEnviarNotifAdmin" onclick="enviarNotificacionAdminSubmit()">
+                        <button type="button" class="btn btn-gold" id="btnEnviarNotifAdmin"
+                            onclick="enviarNotificacionAdminSubmit()">
                             🔔 ENVIAR NOTIFICACIÓN APP
                         </button>
                     </div>
