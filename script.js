@@ -93,6 +93,168 @@ const GOOGLE_SCRIPT_API_URL = "https://script.google.com/macros/s/AKfycby4fH0H1G
     });
 })();
 
+// ---- GLOBAL COMPACT GIF LOADER PARA TODAS LAS ACCIONES ----
+const OFFICIAL_LOADING_GIF_URL = (typeof location !== 'undefined' && location.hostname === 'appassets.androidplatform.net')
+    ? 'loading_logo.gif'
+    : 'https://raw.githubusercontent.com/coreinvaderteam/coreinvader/refs/heads/main/logo%20gif%20de%20carga.gif';
+
+let _activeLoaderCount = 0;
+let _loaderSafetyTimer = null;
+
+function showGlobalLoader(label) {
+    _activeLoaderCount++;
+    const overlay = document.getElementById('globalLoadingOverlay');
+    const txt = document.getElementById('globalLoadingText');
+    const img = document.getElementById('globalLoadingImg');
+    if (img && img.getAttribute('src') !== OFFICIAL_LOADING_GIF_URL) {
+        img.src = OFFICIAL_LOADING_GIF_URL;
+    }
+    if (txt) txt.textContent = label || 'Cargando...';
+    if (overlay) {
+        overlay.classList.add('active');
+        overlay.setAttribute('aria-hidden', 'false');
+    }
+    if (_loaderSafetyTimer) clearTimeout(_loaderSafetyTimer);
+    _loaderSafetyTimer = setTimeout(() => {
+        _activeLoaderCount = 0;
+        const ov = document.getElementById('globalLoadingOverlay');
+        if (ov) {
+            ov.classList.remove('active');
+            ov.setAttribute('aria-hidden', 'true');
+        }
+    }, 30000);
+}
+
+function hideGlobalLoader() {
+    _activeLoaderCount = Math.max(0, _activeLoaderCount - 1);
+    if (_activeLoaderCount === 0) {
+        if (_loaderSafetyTimer) {
+            clearTimeout(_loaderSafetyTimer);
+            _loaderSafetyTimer = null;
+        }
+        const overlay = document.getElementById('globalLoadingOverlay');
+        if (overlay) {
+            overlay.classList.remove('active');
+            overlay.setAttribute('aria-hidden', 'true');
+        }
+    }
+}
+
+(function () {
+    if (typeof window === 'undefined' || !window.google || !window.google.script || !window.google.script.run || window.google.script.run.__loaderWrapped) {
+        return;
+    }
+    const baseRun = window.google.script.run;
+    const SILENT_API_ACTIONS = new Set([
+        'getChatMessages',
+        'getUsuarioPerfil',
+        'registrarDispositivoApp',
+        'getNotificacionesAppUsuario'
+    ]);
+    const ACTION_LOADING_LABELS = {
+        loginUsuario: 'Iniciando sesión...',
+        loginAdmin: 'Iniciando sesión...',
+        iniciarRegistroCorreo: 'Enviando PIN...',
+        completarRegistroCorreo: 'Creando cuenta...',
+        solicitarCodigoSeguridadPerfil: 'Enviando código...',
+        actualizarPerfilUsuario: 'Guardando perfil...',
+        getJugadoresDisponiblesTorneo: 'Cargando jugadores...',
+        registrarEquipoRegistrados: 'Inscribiendo equipo...',
+        iniciarVerificacionRegistro: 'Enviando verificación...',
+        reenviarPinRegistro: 'Reenviando PIN...',
+        registrarEnTorneo: 'Registrando en torneo...',
+        crearTorneo: 'Creando torneo...',
+        editarTorneo: 'Guardando torneo...',
+        eliminarTorneo: 'Eliminando torneo...',
+        cambiarEstadoTorneo: 'Actualizando estado...',
+        realizarSorteo: 'Generando sorteo...',
+        eliminarFixture: 'Eliminando fixture...',
+        asignarHoraPartido: 'Guardando horario...',
+        setModalidadClase1v1: 'Guardando modalidad...',
+        setMatchResult: 'Guardando marcador...',
+        instalarTriggerRecordatorios: 'Configurando alertas...',
+        enviarComunicadoTorneo: 'Enviando comunicado...',
+        enviarNotificacionAdminApp: 'Enviando notificación...',
+        crearUsuarioModerador: 'Creando usuario...',
+        cambiarRolUsuario: 'Actualizando rol...',
+        eliminarUsuarioAdmin: 'Eliminando usuario...',
+        setConfig: 'Guardando cambios...',
+        crearNoticia: 'Publicando noticia...',
+        editarNoticia: 'Guardando noticia...',
+        eliminarNoticia: 'Eliminando noticia...',
+        addBanner: 'Guardando banner...',
+        toggleBanner: 'Actualizando banner...',
+        deleteBanner: 'Eliminando banner...',
+        registrarClan: 'Enviando solicitud...',
+        responderSolicitudClan: 'Procesando solicitud...',
+        sendChatMessage: 'Enviando mensaje...',
+        getTorneos: 'Cargando torneos...',
+        getTorneoById: 'Cargando torneo...',
+        getFixture: 'Cargando enfrentamientos...',
+        getRegistrosTorneo: 'Cargando inscritos...',
+        getHistorialTorneos: 'Cargando historial...',
+        getUsuariosAdmin: 'Cargando usuarios...'
+    };
+
+    function wrapChain(state, isSilent) {
+        return new Proxy({}, {
+            get(_, prop) {
+                if (prop === '__loaderWrapped') return true;
+                if (prop === 'withSuccessHandler') {
+                    return fn => wrapChain({ ...state, onSuccess: fn }, isSilent);
+                }
+                if (prop === 'withFailureHandler') {
+                    return fn => wrapChain({ ...state, onFailure: fn }, isSilent);
+                }
+                if (prop === 'withUserObject') {
+                    return obj => wrapChain({ ...state, hasUserObj: true, userObj: obj }, isSilent);
+                }
+                return function (...args) {
+                    const actionName = String(prop);
+                    const silentCall = isSilent || SILENT_API_ACTIONS.has(actionName);
+                    let done = false;
+                    const finish = () => {
+                        if (done) return;
+                        done = true;
+                        if (!silentCall) hideGlobalLoader();
+                    };
+                    if (!silentCall) {
+                        showGlobalLoader(ACTION_LOADING_LABELS[actionName] || 'Cargando...');
+                    }
+                    let runner = baseRun;
+                    if (state.hasUserObj && typeof runner.withUserObject === 'function') {
+                        runner = runner.withUserObject(state.userObj);
+                    }
+                    runner = runner.withSuccessHandler(function (res, userObj) {
+                        finish();
+                        if (typeof state.onSuccess === 'function') state.onSuccess(res, userObj);
+                    });
+                    runner = runner.withFailureHandler(function (err, userObj) {
+                        finish();
+                        if (typeof state.onFailure === 'function') state.onFailure(err, userObj);
+                        else if (typeof showToast === 'function') showToast((err && err.message) || 'Error de conexión', 'error');
+                    });
+                    try {
+                        return runner[prop](...args);
+                    } catch (callErr) {
+                        finish();
+                        throw callErr;
+                    }
+                };
+            }
+        });
+    }
+
+    window.google.script.run = new Proxy({}, {
+        get(_, prop) {
+            if (prop === '__loaderWrapped') return true;
+            const silentNow = Boolean(window._silentNextApiCall);
+            window._silentNextApiCall = false;
+            return wrapChain({ onSuccess: null, onFailure: null, hasUserObj: false, userObj: undefined }, silentNow)[prop];
+        }
+    });
+})();
+
 // ============================================================
 // COREINVADERS — Frontend JavaScript
 // ============================================================
@@ -815,10 +977,12 @@ function loadTorneoRegistro() {
         `;
             }).join('');
 
-            // Activar cuentas regresivas
+            // Activar cuentas regresivas y precargar lista de jugadores en 3v3 / 5v5
             activeTorneos.forEach((t, idx) => {
                 if (t.estado === 'proximamente' && t.fechaApertura) {
                     startCountdown(`regCountdown-${idx}`, t.fechaApertura, t.horaApertura);
+                } else if (t.estado === 'activo' && (t.tipo === '3v3' || t.tipo === '5v5')) {
+                    _loadPlayersForTeamRegistration(t.id);
                 }
             });
         })
@@ -865,71 +1029,58 @@ function renderTorneoForm(torneo) {
     `;
     }
 
-    const memberCount = tipo === '3v3' ? 3 : 5;
+    const extraTitulares = tipo === '3v3' ? 2 : 4;
     const maxSuplentes = tipo === '3v3' ? 1 : 2;
+    const state = _ensureTeamRegState(torneo.id, tipo);
+    const leaderHasGid = Boolean(parseAndNormalizeMLBBId(uGameId));
 
-    let membersHtml = '';
-    for (let i = 1; i <= memberCount; i++) {
-        const label = i === 1 ? 'Líder del Equipo (Capitán)' : `Integrante Titular #${i}`;
-        const preNombre = (i === 1) ? uNombre : '';
-        const preNick = (i === 1) ? uNick : '';
-        const preGameId = (i === 1) ? uGameId : '';
-        const preEmail = (i === 1) ? uEmail : '';
-        membersHtml += `
-      <div class="member-fields" style="border:1px solid rgba(0,229,255,0.25);border-radius:8px;padding:15px;margin-bottom:15px;background:rgba(0,0,0,0.25);">
-        <h4 style="color:var(--cyan-neon);margin-bottom:12px;font-size:0.95rem;">👤 ${label}</h4>
-        <div class="form-group">
-          <label>Nombre del Participante</label>
-          <input type="text" class="form-control" id="reg-mn-${torneo.id}-${i}" placeholder="Nombre real del jugador" value="${preNombre}">
+    const leaderCardHtml = `
+      <div class="member-fields" style="border:1px solid rgba(0,229,255,0.35);border-radius:10px;padding:15px;margin-bottom:15px;background:rgba(0,229,255,0.05);">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+          <h4 style="color:var(--cyan-neon);margin:0;font-size:0.95rem;">👑 Titular #1 — Líder del Equipo (Tu Cuenta)</h4>
+          <span class="badge ${leaderHasGid ? 'badge-cyan' : 'badge-gold'}">${leaderHasGid ? '✅ Verificado' : '⚠️ Falta GameID'}</span>
         </div>
-        <div class="form-group">
-          <label>Nick del Juego (In-Game Name)</label>
-          <input type="text" class="form-control" id="reg-mk-${torneo.id}-${i}" placeholder="Nick en Mobile Legends" value="${preNick}">
+        <div style="font-size:0.9rem;color:var(--text-primary);line-height:1.6;">
+          <div><strong>Nombre:</strong> ${uNombre || '-'}</div>
+          <div><strong>Nick MLBB:</strong> <span style="color:var(--cyan-neon);">${uNick || '-'}</span></div>
+          <div><strong>🆔 GameID:</strong> <span style="color:${leaderHasGid ? 'var(--gold)' : 'var(--red-neon)'};font-weight:700;">${uGameId || 'NO REGISTRADO EN TU PERFIL'}</span></div>
         </div>
-        <div class="form-group">
-          <label>ID del Juego</label>
-          <input type="text" class="form-control" id="reg-mi-${torneo.id}-${i}" placeholder="Ej: 123456789 (1234)" value="${preGameId}">
-        </div>
-        <div class="form-group">
-          <label>📧 Correo Electrónico <span style="color:var(--gold);">(para recibir horarios y alertas)</span></label>
-          <input type="email" class="form-control" id="reg-me-${torneo.id}-${i}" placeholder="correo${i}@gmail.com" value="${preEmail}">
-        </div>
+        ${!leaderHasGid ? `
+          <div style="margin-top:10px;padding:10px;border-radius:8px;background:rgba(255,82,82,0.12);border:1px solid rgba(255,82,82,0.45);font-size:0.82rem;color:#ff8a80;">
+            ⚠️ No podrás inscribir tu equipo hasta completar tu GameID (ej: 123456789 (1234)) en tu perfil.
+            <div style="margin-top:8px;">
+              <button type="button" class="btn btn-sm btn-gold" onclick="openUserProfileModal()">⚙️ Completar GameID en Mi Perfil</button>
+            </div>
+          </div>
+        ` : ''}
       </div>
     `;
+
+    let titularesHtml = `
+      <div style="margin-bottom:16px;">
+        <h4 style="color:var(--cyan-neon);font-family:'Orbitron',sans-serif;font-size:0.88rem;margin-bottom:8px;">
+          ⚔️ TITULARES OBLIGATORIOS (${extraTitulares} JUGADORES REGISTRADOS)
+        </h4>
+        <p style="font-size:0.8rem;color:var(--text-muted);margin-bottom:12px;">
+          Busca por ID del Juego, Nombre o Nick y selecciona obligatoriamente a tus compañeros ya registrados. Todos deben tener su GameID completo en su perfil.
+        </p>
+    `;
+    for (let i = 0; i < extraTitulares; i++) {
+        titularesHtml += `<div id="reg-slot-titular-${torneo.id}-${i}">${_renderTeamSlotCard(torneo.id, 'titular', i, state.titulares[i])}</div>`;
     }
+    titularesHtml += `</div>`;
 
     let suplentesHtml = `
-      <div style="margin:20px 0 15px;padding:12px 15px;background:rgba(255,184,0,0.06);border:1px dashed rgba(255,184,0,0.35);border-radius:8px;">
-        <h4 style="color:var(--gold);font-family:'Orbitron',sans-serif;font-size:0.9rem;margin-bottom:6px;">
+      <div style="margin:20px 0 15px;padding:12px 15px;background:rgba(255,184,0,0.06);border:1px dashed rgba(255,184,0,0.35);border-radius:10px;">
+        <h4 style="color:var(--gold);font-family:'Orbitron',sans-serif;font-size:0.88rem;margin-bottom:6px;">
           🛡️ JUGADORES SUPLENTES (OPCIONAL — MÁXIMO ${maxSuplentes})
         </h4>
         <p style="font-size:0.8rem;color:var(--text-muted);margin-bottom:12px;">
-          Puedes registrar ${maxSuplentes === 1 ? '1 suplente' : 'hasta 2 suplentes'} por si algún titular tiene inconvenientes. Si completas un suplente, ingresa todos sus datos.
+          Si deseas agregar suplentes, selecciónalos obligatoriamente de la lista de usuarios registrados.
         </p>
     `;
-
-    for (let s = 1; s <= maxSuplentes; s++) {
-        suplentesHtml += `
-        <div class="suplente-fields" style="border:1px solid rgba(255,184,0,0.2);border-radius:6px;padding:12px;margin-bottom:12px;background:rgba(10,12,18,0.5);">
-          <h5 style="color:var(--gold);font-size:0.85rem;margin-bottom:8px;">🛡️ Suplente #${s} (Opcional)</h5>
-          <div class="form-group">
-            <label style="font-size:0.8rem;">Nombre del Suplente</label>
-            <input type="text" class="form-control" id="reg-sn-${torneo.id}-${s}" placeholder="Nombre real">
-          </div>
-          <div class="form-group">
-            <label style="font-size:0.8rem;">Nick del Juego</label>
-            <input type="text" class="form-control" id="reg-sk-${torneo.id}-${s}" placeholder="Nick en MLBB">
-          </div>
-          <div class="form-group">
-            <label style="font-size:0.8rem;">ID del Juego</label>
-            <input type="text" class="form-control" id="reg-si-${torneo.id}-${s}" placeholder="Ej: 987654321 (4321)">
-          </div>
-          <div class="form-group">
-            <label style="font-size:0.8rem;">Correo Electrónico</label>
-            <input type="email" class="form-control" id="reg-se-${torneo.id}-${s}" placeholder="suplente${s}@gmail.com">
-          </div>
-        </div>
-      `;
+    for (let s = 0; s < maxSuplentes; s++) {
+        suplentesHtml += `<div id="reg-slot-suplente-${torneo.id}-${s}">${_renderTeamSlotCard(torneo.id, 'suplente', s, state.suplentes[s])}</div>`;
     }
     suplentesHtml += `</div>`;
 
@@ -943,13 +1094,233 @@ function renderTorneoForm(torneo) {
         <label>📱 Número de WhatsApp de Contacto (Líder / Capitán)</label>
         <input type="tel" class="form-control" id="reg-tel-${torneo.id}" placeholder="Ej: +51 987654321 (con WhatsApp activo para coordinar sala)" value="${uTel}">
       </div>
-      ${membersHtml}
+      ${leaderCardHtml}
+      ${titularesHtml}
       ${suplentesHtml}
       <button type="button" class="btn btn-gold" style="width:100%;font-size:1.05rem;" onclick="submitRegistroTeam('${torneo.id}', '${tipo}')">
         ⚡ REGISTRAR EQUIPO (${tipo})
       </button>
     </div>
   `;
+}
+
+window._teamRegState = window._teamRegState || {};
+
+function _ensureTeamRegState(torneoId, tipo) {
+    const extraTitulares = tipo === '3v3' ? 2 : 4;
+    const maxSuplentes = tipo === '3v3' ? 1 : 2;
+    const existing = window._teamRegState[torneoId];
+    if (!existing || existing.tipo !== tipo) {
+        window._teamRegState[torneoId] = {
+            tipo: tipo,
+            players: existing && Array.isArray(existing.players) ? existing.players : null,
+            titulares: new Array(extraTitulares).fill(null),
+            suplentes: new Array(maxSuplentes).fill(null)
+        };
+    }
+    return window._teamRegState[torneoId];
+}
+
+function _loadPlayersForTeamRegistration(torneoId, onLoadedCb) {
+    const reqEmail = currentUser ? currentUser.email : '';
+    google.script.run
+        .withSuccessHandler(r => {
+            const list = (r && r.success && Array.isArray(r.players)) ? r.players : [];
+            if (!window._teamRegState[torneoId]) {
+                window._teamRegState[torneoId] = { tipo: '', players: list, titulares: [], suplentes: [] };
+            } else {
+                window._teamRegState[torneoId].players = list;
+            }
+            if (typeof onLoadedCb === 'function') onLoadedCb(list);
+        })
+        .withFailureHandler(e => {
+            showToast('Error al cargar jugadores: ' + e.message, 'error');
+            if (typeof onLoadedCb === 'function') onLoadedCb([]);
+        })
+        .getJugadoresDisponiblesTorneo(torneoId, reqEmail);
+}
+
+function _renderTeamSlotCard(torneoId, roleType, slotIndex, playerObj) {
+    const isTitular = roleType === 'titular';
+    const roleTitle = isTitular ? `Integrante Titular #${slotIndex + 2} (Obligatorio)` : `Suplente #${slotIndex + 1} (Opcional)`;
+
+    if (!playerObj) {
+        return `
+          <div class="player-slot-card">
+            <div>
+              <div style="font-weight:700;color:${isTitular ? 'var(--cyan-neon)' : 'var(--gold)'};font-size:0.9rem;">👤 ${roleTitle}</div>
+              <div style="font-size:0.78rem;color:var(--text-muted);">Sin seleccionar — elige un usuario registrado</div>
+            </div>
+            <button type="button" class="btn btn-sm btn-cyan" onclick="openTeamPlayerPicker('${torneoId}', '${roleType}', ${slotIndex})">
+              🔍 Buscar y Seleccionar
+            </button>
+          </div>
+        `;
+    }
+
+    const validGid = Boolean(playerObj.hasValidGameId);
+    const statusText = validGid
+        ? `🆔 ${escapeHtml(playerObj.gameId)} · ✅ Listo`
+        : '⚠️ Sin GameID completo en su perfil (no se puede guardar)';
+
+    return `
+      <div class="player-slot-card ${validGid ? 'filled' : 'invalid'}">
+        <div style="min-width:0;flex:1;">
+          <div style="font-weight:700;color:${isTitular ? 'var(--cyan-neon)' : 'var(--gold)'};font-size:0.82rem;">👤 ${roleTitle}</div>
+          <div style="font-weight:700;color:var(--text-primary);font-size:0.95rem;">
+            ${escapeHtml(playerObj.nick)} <span style="font-weight:400;color:var(--text-secondary);">(${escapeHtml(playerObj.nombre)})</span>
+          </div>
+          <div style="font-size:0.78rem;color:${validGid ? 'var(--green-neon)' : 'var(--red-neon)'};margin-top:2px;">
+            ${statusText}
+          </div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-sm btn-outline" onclick="openTeamPlayerPicker('${torneoId}', '${roleType}', ${slotIndex})">
+            🔄 Cambiar
+          </button>
+          <button type="button" class="btn btn-sm btn-danger" onclick="clearTeamSlot('${torneoId}', '${roleType}', ${slotIndex})">
+            ✕ Quitar
+          </button>
+        </div>
+      </div>
+    `;
+}
+
+function clearTeamSlot(torneoId, roleType, slotIndex) {
+    const state = window._teamRegState[torneoId];
+    if (!state) return;
+    if (roleType === 'titular') state.titulares[slotIndex] = null;
+    else state.suplentes[slotIndex] = null;
+    const slotEl = document.getElementById(`reg-slot-${roleType}-${torneoId}-${slotIndex}`);
+    if (slotEl) slotEl.innerHTML = _renderTeamSlotCard(torneoId, roleType, slotIndex, null);
+}
+
+function openTeamPlayerPicker(torneoId, roleType, slotIndex) {
+    const modal = document.getElementById('playerPickerModal');
+    const content = document.getElementById('playerPickerModalContent');
+    if (!modal || !content) return;
+
+    const state = window._teamRegState[torneoId];
+    if (!state || !Array.isArray(state.players)) {
+        _loadPlayersForTeamRegistration(torneoId, () => {
+            openTeamPlayerPicker(torneoId, roleType, slotIndex);
+        });
+        return;
+    }
+
+    const slotLabel = roleType === 'titular' ? `Titular #${slotIndex + 2}` : `Suplente #${slotIndex + 1}`;
+    window._activePickerTarget = { torneoId, roleType, slotIndex };
+
+    content.innerHTML = `
+      <h2 style="font-family:'Orbitron';color:var(--cyan-neon);font-size:1.05rem;margin-bottom:6px;text-align:center;">
+        🔍 SELECCIONAR ${slotLabel.toUpperCase()}
+      </h2>
+      <p style="font-size:0.8rem;color:var(--text-muted);text-align:center;margin-bottom:12px;">
+        Busca por ID del Juego, Nombre o Nick entre los jugadores registrados en la plataforma.
+      </p>
+      <div class="form-group" style="margin-bottom:8px;">
+        <input type="text" class="form-control" id="playerPickerSearch"
+          placeholder="🔍 Buscar por GameID, Nombre o Nick..."
+          oninput="renderFilteredTeamPickerList()">
+      </div>
+      <div id="playerPickerListBox" class="player-picker-list"></div>
+    `;
+
+    modal.classList.add('active');
+    renderFilteredTeamPickerList();
+    setTimeout(() => {
+        const inp = document.getElementById('playerPickerSearch');
+        if (inp) inp.focus();
+    }, 80);
+}
+
+function closePlayerPickerModal() {
+    const modal = document.getElementById('playerPickerModal');
+    if (modal) modal.classList.remove('active');
+}
+
+function renderFilteredTeamPickerList() {
+    const box = document.getElementById('playerPickerListBox');
+    const target = window._activePickerTarget;
+    if (!box || !target) return;
+    const state = window._teamRegState[target.torneoId];
+    const allPlayers = (state && Array.isArray(state.players)) ? state.players : [];
+    const q = (document.getElementById('playerPickerSearch')?.value || '').trim().toLowerCase();
+
+    const selectedElsewhere = new Set();
+    state.titulares.forEach((p, idx) => {
+        if (p && !(target.roleType === 'titular' && idx === target.slotIndex)) selectedElsewhere.add(p.id);
+    });
+    state.suplentes.forEach((p, idx) => {
+        if (p && !(target.roleType === 'suplente' && idx === target.slotIndex)) selectedElsewhere.add(p.id);
+    });
+
+    const filtered = allPlayers.filter(p => {
+        if (!q) return true;
+        return (p.nombre && p.nombre.toLowerCase().includes(q)) ||
+            (p.nick && p.nick.toLowerCase().includes(q)) ||
+            (p.gameId && p.gameId.toLowerCase().includes(q));
+    });
+
+    if (filtered.length === 0) {
+        box.innerHTML = '<p class="text-muted" style="text-align:center;padding:18px 8px;">No se encontraron jugadores registrados con ese criterio.</p>';
+        return;
+    }
+
+    box.innerHTML = filtered.map(p => {
+        let disabled = false;
+        let badgeHtml = `<span style="color:var(--green-neon);font-weight:700;font-size:0.78rem;">✅ Elegir</span>`;
+        let extraClass = '';
+
+        if (p.isSelf) {
+            disabled = true;
+            badgeHtml = `<span style="color:var(--cyan-neon);font-size:0.75rem;">👑 Tú (Líder)</span>`;
+        } else if (selectedElsewhere.has(p.id)) {
+            disabled = true;
+            badgeHtml = `<span style="color:var(--text-muted);font-size:0.75rem;">Ya elegido</span>`;
+        } else if (p.yaInscrito) {
+            disabled = true;
+            badgeHtml = `<span style="color:var(--red-neon);font-size:0.75rem;">🔒 En ${escapeHtml(p.equipoActual || 'otro equipo')}</span>`;
+        } else if (!p.hasValidGameId) {
+            extraClass = 'missing-gid';
+            badgeHtml = `<span style="color:var(--gold);font-size:0.75rem;font-weight:700;">⚠️ Sin GameID</span>`;
+        }
+
+        return `
+          <button type="button" class="player-picker-row ${extraClass}" ${disabled ? 'disabled' : ''}
+            onclick="selectTeamPlayerFromPicker('${escapeHtml(p.id)}')">
+            <div style="min-width:0;flex:1;">
+              <div style="font-weight:700;font-size:0.95rem;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                🎮 ${escapeHtml(p.nick)} <span style="font-weight:400;color:var(--text-secondary);">(${escapeHtml(p.nombre)})</span>
+              </div>
+              <div style="font-size:0.78rem;color:${p.hasValidGameId ? 'var(--gold)' : 'var(--red-neon)'};margin-top:2px;">
+                🆔 ${p.hasValidGameId ? escapeHtml(p.gameId) : 'No completó su GameID en su perfil'}
+              </div>
+            </div>
+            <div>${badgeHtml}</div>
+          </button>
+        `;
+    }).join('');
+}
+
+function selectTeamPlayerFromPicker(playerId) {
+    const target = window._activePickerTarget;
+    if (!target) return;
+    const state = window._teamRegState[target.torneoId];
+    if (!state || !Array.isArray(state.players)) return;
+    const found = state.players.find(p => p.id === playerId);
+    if (!found) return;
+
+    if (!found.hasValidGameId) {
+        showToast(`Al usuario ${found.nombre} (${found.nick}) no se le permite registrar porque no completó la información de GameID en su perfil.`, 'error');
+    }
+
+    if (target.roleType === 'titular') state.titulares[target.slotIndex] = found;
+    else state.suplentes[target.slotIndex] = found;
+
+    const slotEl = document.getElementById(`reg-slot-${target.roleType}-${target.torneoId}-${target.slotIndex}`);
+    if (slotEl) slotEl.innerHTML = _renderTeamSlotCard(target.torneoId, target.roleType, target.slotIndex, found);
+    closePlayerPickerModal();
 }
 
 function parseAndNormalizeMLBBId(raw) {
@@ -1303,6 +1674,18 @@ function submitRegistro1v1(torneoId) {
 }
 
 function submitRegistroTeam(torneoId, tipo) {
+    if (!currentUser || !currentUser.email) {
+        showToast('Debes iniciar sesión para registrar a tu equipo', 'error');
+        openUserAuthModal(() => loadTorneoRegistro());
+        return;
+    }
+
+    const leaderGid = parseAndNormalizeMLBBId(currentUser.gameId);
+    if (!leaderGid) {
+        showToast(`Al usuario ${currentUser.nombre || currentUser.nick} (${currentUser.nick || currentUser.email}) no se le permite registrar porque no completó la información de GameID en su perfil.`, 'error');
+        return;
+    }
+
     const teamName = document.getElementById(`reg-team-${torneoId}`).value.trim();
     const telEl = document.getElementById(`reg-tel-${torneoId}`);
     const telefono = telEl ? telEl.value.trim() : '';
@@ -1311,148 +1694,52 @@ function submitRegistroTeam(torneoId, tipo) {
         showToast('Por favor escribe el nombre de tu equipo', 'error');
         return;
     }
-
     if (!telefono) {
         showToast('Ingresa el número de WhatsApp de contacto del líder', 'error');
         return;
     }
 
-    const memberCount = tipo === '3v3' ? 3 : 5;
-    const maxSuplentes = tipo === '3v3' ? 1 : 2;
-    const miembros = [];
-    const items = [];
-    const seenGids = new Set();
-    const seenNicks = new Set();
-    const seenEmails = new Set();
+    const state = _ensureTeamRegState(torneoId, tipo);
+    const extraTitulares = tipo === '3v3' ? 2 : 4;
+    const titularesIds = [];
 
-    for (let i = 1; i <= memberCount; i++) {
-        const nombre = document.getElementById(`reg-mn-${torneoId}-${i}`).value.trim();
-        const nick = document.getElementById(`reg-mk-${torneoId}-${i}`).value.trim();
-        const rawGameId = document.getElementById(`reg-mi-${torneoId}-${i}`).value.trim();
-        const emailEl = document.getElementById(`reg-me-${torneoId}-${i}`);
-        const email = emailEl ? emailEl.value.trim() : '';
-        const roleLabel = i === 1 ? 'Líder / Capitán' : 'Integrante Titular #' + i;
-
-        if (!nombre || !nick || !rawGameId) {
-            showToast(`Faltan datos del ${roleLabel}`, 'error');
+    for (let i = 0; i < extraTitulares; i++) {
+        const p = state.titulares[i];
+        if (!p) {
+            showToast(`Debes seleccionar obligatoriamente al Titular #${i + 2} desde la lista de usuarios registrados.`, 'error');
             return;
         }
-
-        const gameId = parseAndNormalizeMLBBId(rawGameId);
-        if (!gameId) {
-            showToast(`ID de Mobile Legends inválido en ${roleLabel}. Usa el formato ID_JUGADOR (ID_SERVIDOR), solo números y entre paréntesis. Ej: 123456789 (1234)`, 'error');
+        if (!p.hasValidGameId) {
+            showToast(`Al usuario ${p.nombre} (${p.nick}) no se le permite registrar porque no completó la información de GameID en su perfil.`, 'error');
             return;
         }
-
-        if (!isValidEmailAddress(email)) {
-            showToast(`Ingresa un correo electrónico válido (ej: correo@gmail.com) para el ${roleLabel}`, 'error');
-            return;
-        }
-
-        const cleanG = gameId.toLowerCase();
-        const cleanN = nick.toLowerCase();
-        const cleanE = email.toLowerCase();
-
-        if (seenGids.has(cleanG)) {
-            showToast(`El Game ID "${gameId}" está repetido en el integrante #${i}. Cada jugador debe tener su propio ID.`, 'error');
-            return;
-        }
-        if (seenNicks.has(cleanN)) {
-            showToast(`El Nick "${nick}" está repetido en el integrante #${i}.`, 'error');
-            return;
-        }
-        if (seenEmails.has(cleanE)) {
-            showToast(`El correo "${email}" está repetido dentro de tu mismo equipo.`, 'error');
-            return;
-        }
-
-        seenGids.add(cleanG);
-        seenNicks.add(cleanN);
-        seenEmails.add(cleanE);
-        miembros.push({ nombre, nick, gameId, email });
-        items.push({
-            id: `m-${i}`,
-            label: `${i === 1 ? 'Líder' : 'Titular #' + i} (${nick})`,
-            email,
-            inputId: `reg-me-${torneoId}-${i}`,
-            memberIndex: i - 1
-        });
+        titularesIds.push(p.id);
     }
 
-    // Suplentes opcionales
-    const suplentes = [];
-    for (let s = 1; s <= maxSuplentes; s++) {
-        const sNombreEl = document.getElementById(`reg-sn-${torneoId}-${s}`);
-        const sNickEl = document.getElementById(`reg-sk-${torneoId}-${s}`);
-        const sGidEl = document.getElementById(`reg-si-${torneoId}-${s}`);
-        const sEmailEl = document.getElementById(`reg-se-${torneoId}-${s}`);
-
-        const sNombre = sNombreEl ? sNombreEl.value.trim() : '';
-        const sNick = sNickEl ? sNickEl.value.trim() : '';
-        const rawSGid = sGidEl ? sGidEl.value.trim() : '';
-        const sEmail = sEmailEl ? sEmailEl.value.trim() : '';
-
-        // Si se empezó a llenar algún dato del suplente, exigir todos
-        if (sNombre || sNick || rawSGid || sEmail) {
-            if (!sNombre || !sNick || !rawSGid || !sEmail) {
-                showToast(`Completa todos los datos (Nombre, Nick, ID y Correo) del Suplente #${s}`, 'error');
-                return;
-            }
-            const sGid = parseAndNormalizeMLBBId(rawSGid);
-            if (!sGid) {
-                showToast(`ID de Mobile Legends inválido en Suplente #${s}. Usa el formato ID_JUGADOR (ID_SERVIDOR), solo números y entre paréntesis.`, 'error');
-                return;
-            }
-            if (!isValidEmailAddress(sEmail)) {
-                showToast(`Ingresa un correo válido (ej: suplente@gmail.com) para el Suplente #${s}`, 'error');
-                return;
-            }
-
-            const cleanSG = sGid.toLowerCase();
-            const cleanSN = sNick.toLowerCase();
-            const cleanSE = sEmail.toLowerCase();
-
-            if (seenGids.has(cleanSG)) {
-                showToast(`El Game ID "${sGid}" del Suplente #${s} ya está registrado en tu equipo.`, 'error');
-                return;
-            }
-            if (seenNicks.has(cleanSN)) {
-                showToast(`El Nick "${sNick}" del Suplente #${s} ya está registrado en tu equipo.`, 'error');
-                return;
-            }
-            if (seenEmails.has(cleanSE)) {
-                showToast(`El Correo "${sEmail}" del Suplente #${s} ya está registrado en tu equipo.`, 'error');
-                return;
-            }
-
-            seenGids.add(cleanSG);
-            seenNicks.add(cleanSN);
-            seenEmails.add(cleanSE);
-            suplentes.push({ nombre: sNombre, nick: sNick, gameId: sGid, email: sEmail, suplenteNum: s });
-            items.push({
-                id: `s-${s}`,
-                label: `Suplente #${s} (${sNick})`,
-                email: sEmail,
-                inputId: `reg-se-${torneoId}-${s}`,
-                suplenteIndex: suplentes.length - 1
-            });
+    const suplentesIds = [];
+    for (let s = 0; s < state.suplentes.length; s++) {
+        const p = state.suplentes[s];
+        if (!p) continue;
+        if (!p.hasValidGameId) {
+            showToast(`Al usuario ${p.nombre} (${p.nick}) no se le permite registrar porque no completó la información de GameID en su perfil.`, 'error');
+            return;
         }
+        suplentesIds.push(p.id);
     }
 
-    const lider = Object.assign({}, miembros[0]);
-    lider.telefono = telefono;
-
-    startEmailPinVerificationFlow({
-        torneoId,
-        teamName,
-        tipo,
-        lider,
-        miembros,
-        telefono,
-        email: lider.email,
-        suplentes,
-        items
-    });
+    google.script.run
+        .withSuccessHandler(r => {
+            if (r && r.success) {
+                delete window._teamRegState[torneoId];
+                showToast(`¡Equipo "${teamName}" inscrito! Se notificó por correo y app a cada integrante.`, 'success');
+                loadTorneoRegistro();
+                loadInitialData();
+            } else {
+                showToast((r && r.message) || 'No se pudo completar el registro del equipo', 'error');
+            }
+        })
+        .withFailureHandler(e => showToast('Error: ' + e.message, 'error'))
+        .registrarEquipoRegistrados(torneoId, teamName, tipo, currentUser.email, telefono, titularesIds, suplentesIds);
 }
 
 // ---- CUENTA REGRESIVA UNIVERSAL Y SEGURA ----
@@ -2355,10 +2642,10 @@ function renderAdminUsersTable(users) {
           </thead>
           <tbody>
             ${users.map(u => {
-                const isMainAdmin = u.email === 'admin';
-                const rol = u.rol || 'usuario';
-                const metodoLabel = u.metodoAuth === 'google' ? '🔵 Google' : '📧 Correo';
-                return `
+        const isMainAdmin = u.email === 'admin';
+        const rol = u.rol || 'usuario';
+        const metodoLabel = u.metodoAuth === 'google' ? '🔵 Google' : '📧 Correo';
+        return `
               <tr>
                 <td>
                   <div style="font-weight:700;color:var(--text-primary);word-break:break-all;">${escapeHtml(u.email)}</div>
@@ -2372,8 +2659,8 @@ function renderAdminUsersTable(users) {
                 <td style="font-size:0.8rem;white-space:nowrap;">${metodoLabel}</td>
                 <td>
                   ${isMainAdmin
-                    ? '<span class="badge-role badge-role-admin">👑 Admin Principal</span>'
-                    : `<select class="role-select" onchange="cambiarRolUsuarioAdmin('${escapeHtml(u.email)}', this.value)">
+                ? '<span class="badge-role badge-role-admin">👑 Admin Principal</span>'
+                : `<select class="role-select" onchange="cambiarRolUsuarioAdmin('${escapeHtml(u.email)}', this.value)">
                          <option value="usuario" ${rol === 'usuario' ? 'selected' : ''}>👤 Usuario</option>
                          <option value="moderador" ${rol === 'moderador' ? 'selected' : ''}>🛡️ Moderador</option>
                          <option value="admin" ${rol === 'admin' ? 'selected' : ''}>👑 Admin</option>
@@ -2381,11 +2668,11 @@ function renderAdminUsersTable(users) {
                 </td>
                 <td>
                   ${isMainAdmin
-                    ? '<span class="text-muted" style="font-size:0.8rem;">Protegido</span>'
-                    : `<button type="button" class="btn btn-sm btn-danger" onclick="eliminarUsuarioAdmin('${escapeHtml(u.email)}')">🗑️</button>`}
+                ? '<span class="text-muted" style="font-size:0.8rem;">Protegido</span>'
+                : `<button type="button" class="btn btn-sm btn-danger" onclick="eliminarUsuarioAdmin('${escapeHtml(u.email)}')">🗑️</button>`}
                 </td>
               </tr>`;
-            }).join('')}
+    }).join('')}
           </tbody>
         </table>`;
 }
@@ -2674,6 +2961,7 @@ function _fetchAndRenderTorneoDetalle(torneoId) {
 }
 
 function _silentRefreshBracket(torneoId) {
+    window._silentNextApiCall = true;
     google.script.run
         .withSuccessHandler(fixture => {
             if (!fixture) return;
@@ -3593,13 +3881,13 @@ function restoreUserSession() {
                 if (r && r.success && r.user) {
                     currentUser = r.user;
                     _syncAdminRoleFromUser(r.user);
-                    try { localStorage.setItem('coreinvaders_user', JSON.stringify(r.user)); } catch (ex) {}
+                    try { localStorage.setItem('coreinvaders_user', JSON.stringify(r.user)); } catch (ex) { }
                     updateUserNavUI();
                     try {
                         if (window.CoreAndroid && typeof window.CoreAndroid.onUserSessionUpdated === 'function') {
                             window.CoreAndroid.onUserSessionUpdated(JSON.stringify(r.user));
                         }
-                    } catch (eBridge) {}
+                    } catch (eBridge) { }
                 }
             })
             .getUsuarioPerfil(currentUser.email);
@@ -3611,13 +3899,13 @@ function saveUserSession(user) {
     _syncAdminRoleFromUser(user);
     try {
         localStorage.setItem('coreinvaders_user', JSON.stringify(user));
-    } catch (e) {}
+    } catch (e) { }
     updateUserNavUI();
     try {
         if (window.CoreAndroid && typeof window.CoreAndroid.onUserSessionUpdated === 'function') {
             window.CoreAndroid.onUserSessionUpdated(JSON.stringify(user));
         }
-    } catch (eBridge) {}
+    } catch (eBridge) { }
 }
 
 function logoutUser() {
@@ -3627,7 +3915,7 @@ function logoutUser() {
     adminRol = 'usuario';
     try {
         localStorage.removeItem('coreinvaders_user');
-    } catch (e) {}
+    } catch (e) { }
     updateUserNavUI();
     closeUserProfileModal();
     showToast('Has cerrado tu sesión', 'info');
@@ -3636,7 +3924,7 @@ function logoutUser() {
         if (window.CoreAndroid && typeof window.CoreAndroid.onUserLoggedOut === 'function') {
             window.CoreAndroid.onUserLoggedOut();
         }
-    } catch (eBridge) {}
+    } catch (eBridge) { }
 
     if (currentSection === 'torneo') loadTorneoRegistro();
     else if (currentSection === 'historial') loadHistorial();
