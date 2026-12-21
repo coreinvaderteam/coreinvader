@@ -54,14 +54,31 @@ const GOOGLE_SCRIPT_API_URL = "https://script.google.com/macros/s/AKfycby4fH0H1G
                         return;
                     }
 
-                    const params = new URLSearchParams();
-                    params.append('action', String(prop));
-                    params.append('args', JSON.stringify(args));
+                    const actionStr = String(prop);
+                    const serializedArgs = JSON.stringify(args);
+                    const usePost = actionStr === 'saveAllConfig' || serializedArgs.length > 1200;
 
-                    fetch(GOOGLE_SCRIPT_API_URL + '?' + params.toString(), {
-                        method: 'GET',
-                        mode: 'cors'
-                    })
+                    const fetchPromise = usePost
+                        ? fetch(GOOGLE_SCRIPT_API_URL, {
+                            method: 'POST',
+                            mode: 'cors',
+                            cache: 'no-store',
+                            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                            body: JSON.stringify({ action: actionStr, args: args })
+                        })
+                        : (() => {
+                            const params = new URLSearchParams();
+                            params.append('action', actionStr);
+                            params.append('args', serializedArgs);
+                            params.append('_t', String(Date.now()));
+                            return fetch(GOOGLE_SCRIPT_API_URL + '?' + params.toString(), {
+                                method: 'GET',
+                                mode: 'cors',
+                                cache: 'no-store'
+                            });
+                        })();
+
+                    fetchPromise
                         .then(response => {
                             if (!response.ok) {
                                 throw new Error('HTTP ' + response.status + ': ' + response.statusText);
@@ -312,6 +329,13 @@ function _initAndroidUiSounds() {
 // ---- INICIALIZACIÓN INMEDIATA ----
 function initApp() {
     restoreUserSession();
+    try {
+        const cachedCfgRaw = localStorage.getItem('coreinvaders_site_config');
+        if (cachedCfgRaw) {
+            const parsedCfg = JSON.parse(cachedCfgRaw);
+            if (parsedCfg && typeof parsedCfg === 'object') _applySiteConfig(parsedCfg, false);
+        }
+    } catch (eCfg) {}
     _syncMobileDrawerPortal();
     _initAndroidUiSounds();
     window.addEventListener('resize', _syncMobileDrawerPortal);
@@ -503,12 +527,13 @@ function openTorneosFromBottomNav() {
     showSection(hasOpenTorneo ? 'torneo' : 'historial');
 }
 
+const SITE_CONFIG_CACHE_KEY = 'coreinvaders_site_config';
 const DEFAULT_HERO_BANNER_URL = 'https://raw.githubusercontent.com/takerfifero-ui/coreinvader/refs/heads/main/BANNER%20COREINVADER.png';
 
 function _normalizeMediaImageUrl(rawUrl) {
     const u = String(rawUrl || '').trim();
     if (!u) return '';
-    const ghMatch = u.match(/^https?:\/\/github\.com\/([^\/]+)\/([^\/]+)\/blob\/(.+)$/i);
+    const ghMatch = u.match(/^https?:\/\/github\.com\/([^\/]+)\/([^\/]+)\/(?:blob|raw)\/(.+)$/i);
     if (ghMatch) {
         return `https://raw.githubusercontent.com/${ghMatch[1]}/${ghMatch[2]}/${ghMatch[3]}`;
     }
@@ -523,8 +548,34 @@ function _normalizeMediaImageUrl(rawUrl) {
     return u;
 }
 
-function _applySiteConfig(config) {
-    if (!config) return;
+function _applyImgSrcStrict(imgEl, configuredUrl, fallbackUrl, labelForError) {
+    if (!imgEl) return;
+    const targetUrl = configuredUrl || fallbackUrl;
+    if (!targetUrl) return;
+    imgEl.onload = () => {
+        imgEl.style.visibility = 'visible';
+    };
+    imgEl.onerror = () => {
+        if (configuredUrl && fallbackUrl && imgEl.dataset.fallbackUsed !== configuredUrl) {
+            imgEl.dataset.fallbackUsed = configuredUrl;
+            imgEl.src = fallbackUrl;
+            if (isAdmin && labelForError) {
+                showToast(`No se pudo cargar la imagen de ${labelForError} desde la URL configurada.`, 'error');
+            }
+        }
+    };
+    imgEl.dataset.fallbackUsed = '';
+    imgEl.src = targetUrl;
+    imgEl.style.visibility = 'visible';
+}
+
+function _applySiteConfig(config, persistCache = true) {
+    if (!config || typeof config !== 'object') return;
+    if (persistCache) {
+        try {
+            localStorage.setItem(SITE_CONFIG_CACHE_KEY, JSON.stringify(config));
+        } catch (e) {}
+    }
     if (config.siteName) {
         document.title = config.siteName + ' — Mobile Legends Bang Bang';
         const heroTitle = document.getElementById('heroTitle');
@@ -532,51 +583,54 @@ function _applySiteConfig(config) {
         const footerLogo = document.getElementById('footerLogoText');
         if (footerLogo) footerLogo.textContent = config.siteName.toUpperCase();
     }
-    if (config.siteSubtitle) {
+    if (config.siteSubtitle !== undefined) {
         const sub = document.getElementById('heroSubtitle');
-        if (sub) sub.textContent = config.siteSubtitle;
+        if (sub && config.siteSubtitle) sub.textContent = config.siteSubtitle;
     }
-    if (config.heroTagline) {
+    if (config.heroTagline !== undefined) {
         const tag = document.getElementById('heroTagline');
-        if (tag) tag.textContent = config.heroTagline;
+        if (tag && config.heroTagline) tag.textContent = config.heroTagline;
     }
 
     const normLogo = _normalizeMediaImageUrl(config.logoURL);
-    const resolvedLogo = (normLogo && normLogo.indexOf('Emblema%20c%C3%B3smico') === -1)
-        ? normLogo
-        : OFFICIAL_APP_LOGO_URL;
-    const emblem = document.getElementById('heroEmblemImg');
-    if (emblem) emblem.src = resolvedLogo;
-    const navLogo = document.getElementById('navLogoImg');
-    if (navLogo) navLogo.src = resolvedLogo;
+    _applyImgSrcStrict(document.getElementById('heroEmblemImg'), normLogo, OFFICIAL_APP_LOGO_URL, 'Logo');
+    _applyImgSrcStrict(document.getElementById('navLogoImg'), normLogo, OFFICIAL_APP_LOGO_URL, '');
 
     const normBanner = _normalizeMediaImageUrl(config.bannerURL);
-    const resolvedBanner = normBanner || DEFAULT_HERO_BANNER_URL;
-    const img = document.getElementById('heroBannerImg');
-    if (img) img.src = resolvedBanner;
+    _applyImgSrcStrict(document.getElementById('heroBannerImg'), normBanner, DEFAULT_HERO_BANNER_URL, 'Banner Principal');
 
     if (config.acercaDe) {
         const txt = document.getElementById('acercaTexto');
         if (txt) txt.textContent = config.acercaDe;
     }
-    if (config.footerText) {
+    if (config.footerText !== undefined) {
         const fDesc = document.getElementById('footerDescText');
-        if (fDesc) fDesc.textContent = config.footerText;
+        if (fDesc && config.footerText) fDesc.textContent = config.footerText;
     }
+
+    try {
+        if (window.CoreAndroid && typeof window.CoreAndroid.onSiteConfigUpdated === 'function') {
+            window.CoreAndroid.onSiteConfigUpdated(normLogo || '');
+        }
+    } catch (eBridge) {}
 }
 
 // ---- DATOS INICIALES Y SINCRONIZACIÓN DE TORNEO ----
 function loadInitialData() {
     if (typeof google === 'undefined' || !google.script || !google.script.run) {
+        _applySiteConfig({}, false);
         return;
     }
 
-    // Cargar configuración
+    // Cargar configuración en vivo desde Sheets
     google.script.run
         .withSuccessHandler(config => {
-            _applySiteConfig(config);
+            _applySiteConfig(config || {}, true);
         })
-        .withFailureHandler(err => console.warn('Config warning:', err))
+        .withFailureHandler(err => {
+            console.warn('Config warning:', err);
+            _applySiteConfig({}, false);
+        })
         .getAllConfig();
 
     // Cargar y sincronizar torneos (Menú, Portada, Estado)
