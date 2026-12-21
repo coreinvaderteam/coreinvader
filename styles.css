@@ -2642,3 +2642,43 @@
         border-color: rgba(255, 171, 0, 0.45);
         background: rgba(255, 171, 0, 0.06);
     }
+
+    /* ---- PASSWORD PREVIEW EYE & FORGOT PASSWORD LINK ---- */
+    .password-input-wrap {
+        position: relative;
+        display: flex;
+        align-items: center;
+    }
+
+    .password-input-wrap .form-control {
+        padding-right: 44px;
+    }
+
+    .password-eye-btn {
+        position: absolute;
+        right: 8px;
+        top: 50%;
+        transform: translateY(-50%);
+        background: transparent;
+        border: none;
+        color: var(--cyan-neon);
+        font-size: 1.05rem;
+        line-height: 1;
+        padding: 6px;
+        cursor: pointer;
+    }
+
+    .forgot-link-btn {
+        background: transparent;
+        border: none;
+        color: var(--cyan-neon);
+        font-size: 0.85rem;
+        font-weight: 700;
+        text-decoration: underline;
+        cursor: pointer;
+        padding: 4px 2px;
+    }
+
+    .forgot-link-btn:hover {
+        color: var(--gold);
+    }
