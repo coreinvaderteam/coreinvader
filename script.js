@@ -158,6 +158,9 @@ function hideGlobalLoader() {
         completarRegistroCorreo: 'Creando cuenta...',
         solicitarCodigoSeguridadPerfil: 'Enviando código...',
         actualizarPerfilUsuario: 'Guardando perfil...',
+        solicitarPinRecuperacionPassword: 'Enviando PIN...',
+        verificarPinRecuperacion: 'Validando PIN...',
+        restablecerPasswordConPin: 'Cambiando contraseña...',
         getJugadoresDisponiblesTorneo: 'Cargando jugadores...',
         registrarEquipoRegistrados: 'Inscribiendo equipo...',
         iniciarVerificacionRegistro: 'Enviando verificación...',
@@ -270,10 +273,46 @@ let countdownIntervals = [];
 let chatRefreshInterval = null;
 let torneoAutoRefreshInterval = null;
 
+function _playAndroidSound(kind) {
+    try {
+        if (window.CoreAndroid && typeof window.CoreAndroid.playUiSound === 'function') {
+            window.CoreAndroid.playUiSound(String(kind || 'click'));
+        }
+    } catch (e) {}
+}
+
+function _initAndroidUiSounds() {
+    if (!window.CoreAndroid || typeof window.CoreAndroid.playUiSound !== 'function') return;
+    if (window.__androidSoundsBound) return;
+    window.__androidSoundsBound = true;
+
+    document.addEventListener('click', ev => {
+        const clickable = ev.target && ev.target.closest
+            ? ev.target.closest('button, a, .btn, .nav-link-btn, .bottom-nav-btn, .admin-nav-item, .tournament-card, .news-card, .player-picker-row, .auth-mode-tab, .password-eye-btn, .forgot-link-btn, select, label.notif-user-check-item')
+            : null;
+        if (clickable) {
+            _playAndroidSound('click');
+        }
+    }, true);
+
+    let lastScrollSoundAt = 0;
+    let lastScrollY = window.scrollY || 0;
+    window.addEventListener('scroll', () => {
+        const now = Date.now();
+        const currY = window.scrollY || 0;
+        if (now - lastScrollSoundAt > 420 && Math.abs(currY - lastScrollY) > 130) {
+            lastScrollSoundAt = now;
+            lastScrollY = currY;
+            _playAndroidSound('scroll');
+        }
+    }, { passive: true });
+}
+
 // ---- INICIALIZACIÓN INMEDIATA ----
 function initApp() {
     restoreUserSession();
     _syncMobileDrawerPortal();
+    _initAndroidUiSounds();
     window.addEventListener('resize', _syncMobileDrawerPortal);
     try {
         createParticles();
@@ -335,6 +374,8 @@ function createParticles() {
 
 // ---- TOASTS ----
 function showToast(message, type = 'info') {
+    if (type === 'success') _playAndroidSound('success');
+    else if (type === 'error') _playAndroidSound('error');
     const container = document.getElementById('toastContainer');
     if (!container) return;
     const icons = { success: '✅', error: '❌', info: 'ℹ️' };
@@ -4037,8 +4078,16 @@ function openUserAuthModal(afterAuthCb, defaultTab) {
             </div>
             <div class="form-group">
                 <label>🔒 Contraseña</label>
-                <input type="password" class="form-control" id="authLoginPass" placeholder="Tu contraseña"
-                    onkeypress="if(event.key==='Enter') submitPasswordLogin()">
+                <div class="password-input-wrap">
+                    <input type="password" class="form-control" id="authLoginPass" placeholder="Tu contraseña"
+                        onkeypress="if(event.key==='Enter') submitPasswordLogin()">
+                    <button type="button" class="password-eye-btn" onclick="togglePasswordVisibility('authLoginPass', this)" aria-label="Mostrar u ocultar contraseña">👁️</button>
+                </div>
+            </div>
+            <div style="text-align:right;margin:-6px 0 12px;">
+                <button type="button" class="forgot-link-btn" onclick="switchAuthModalTab('forgot')">
+                    🔑 ¿Olvidaste tu contraseña?
+                </button>
             </div>
             <button type="button" class="btn btn-gold" id="btnSubmitPasswordLogin" style="width:100%;" onclick="submitPasswordLogin()">
                 🔓 INICIAR SESIÓN
@@ -4073,7 +4122,10 @@ function openUserAuthModal(afterAuthCb, defaultTab) {
                 </div>
                 <div class="form-group">
                     <label>🔒 Crea una Contraseña (mín. 6 caracteres)</label>
-                    <input type="password" class="form-control" id="authRegPassword" placeholder="Tu nueva contraseña">
+                    <div class="password-input-wrap">
+                        <input type="password" class="form-control" id="authRegPassword" placeholder="Tu nueva contraseña">
+                        <button type="button" class="password-eye-btn" onclick="togglePasswordVisibility('authRegPassword', this)" aria-label="Mostrar u ocultar contraseña">👁️</button>
+                    </div>
                 </div>
                 <div class="form-group">
                     <label>Nombre Completo</label>
@@ -4102,25 +4154,286 @@ function openUserAuthModal(afterAuthCb, defaultTab) {
                 </div>
             </div>
         </div>
+
+        <!-- TAB 3: OLVIDÉ MI CONTRASEÑA (CORREO -> PIN 5 MIN -> CAMBIO X2 CON PREVIEW) -->
+        <div id="authForgotPane" style="display:none;">
+            <div style="padding:10px 12px;border-radius:10px;background:rgba(255,171,0,0.06);border:1px solid rgba(255,171,0,0.3);margin-bottom:14px;">
+                <div style="font-size:0.86rem;font-weight:700;color:var(--gold);margin-bottom:4px;">
+                    🔑 RECUPERAR CONTRASEÑA
+                </div>
+                <p style="font-size:0.78rem;color:var(--text-secondary);margin:0;">
+                    Ingresa tu correo registrado. Si coincide con una cuenta, recibirás un PIN válido por 5 minutos para definir tu nueva clave.
+                </p>
+            </div>
+
+            <div class="form-group">
+                <label>📧 Correo de tu Cuenta</label>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <input type="email" class="form-control" id="forgotEmailInput" placeholder="tucorreo@dominio.com" style="flex:1;min-width:185px;">
+                    <button type="button" class="btn btn-cyan" id="btnSendForgotPin" onclick="requestForgotPasswordPin()">
+                        📨 Enviar PIN
+                    </button>
+                </div>
+            </div>
+
+            <div id="forgotStepPin" style="display:none;margin-top:12px;padding:14px;border:1px solid rgba(0,229,255,0.3);border-radius:10px;background:rgba(0,229,255,0.04);">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+                    <span style="font-size:0.82rem;color:var(--gold);font-weight:700;">⏳ Ingresa el PIN enviado a tu correo</span>
+                    <span id="forgotPinCountdown" style="font-size:0.78rem;color:var(--cyan-neon);font-weight:700;">05:00</span>
+                </div>
+                <div class="form-group">
+                    <input type="text" class="form-control" id="forgotPinInput" maxlength="6" placeholder="PIN de 6 dígitos"
+                        style="letter-spacing:4px;font-weight:700;text-align:center;font-size:1.1rem;">
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button type="button" class="btn btn-gold" id="btnVerifyForgotPin" style="flex:1;" onclick="verifyForgotPasswordPin()">
+                        ✅ VALIDAR PIN
+                    </button>
+                    <button type="button" class="btn btn-outline btn-sm" onclick="requestForgotPasswordPin()">
+                        🔄 Reenviar
+                    </button>
+                </div>
+            </div>
+
+            <div id="forgotStepNewPass" style="display:none;margin-top:12px;padding:14px;border:1px solid rgba(0,230,118,0.4);border-radius:10px;background:rgba(0,230,118,0.05);">
+                <div style="font-size:0.82rem;color:var(--green-neon);font-weight:700;margin-bottom:10px;">
+                    ✅ PIN verificado. Escribe tu nueva contraseña 2 veces para confirmar:
+                </div>
+                <div class="form-group">
+                    <label>🔒 Nueva Contraseña (mín. 6 caracteres)</label>
+                    <div class="password-input-wrap">
+                        <input type="password" class="form-control" id="forgotNewPass" placeholder="Nueva contraseña" oninput="checkForgotPasswordsMatch()">
+                        <button type="button" class="password-eye-btn" onclick="togglePasswordVisibility('forgotNewPass', this)" aria-label="Previsualizar contraseña">👁️</button>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>🔒 Repite la Nueva Contraseña</label>
+                    <div class="password-input-wrap">
+                        <input type="password" class="form-control" id="forgotConfirmPass" placeholder="Confirma la contraseña" oninput="checkForgotPasswordsMatch()">
+                        <button type="button" class="password-eye-btn" onclick="togglePasswordVisibility('forgotConfirmPass', this)" aria-label="Previsualizar confirmación">👁️</button>
+                    </div>
+                </div>
+                <div id="forgotMatchHint" style="font-size:0.78rem;margin:-4px 0 12px;font-weight:600;"></div>
+                <button type="button" class="btn btn-gold" id="btnSaveForgotPass" style="width:100%;" onclick="submitForgotPasswordReset()">
+                    💾 CAMBIAR CONTRASEÑA
+                </button>
+            </div>
+
+            <div style="text-align:center;margin-top:14px;">
+                <button type="button" class="btn btn-sm btn-outline" onclick="switchAuthModalTab('login')">
+                    ← Volver a Iniciar Sesión
+                </button>
+            </div>
+        </div>
     `;
 
     modal.classList.add('active');
 }
 
+function togglePasswordVisibility(inputId, btn) {
+    const inp = document.getElementById(inputId);
+    if (!inp) return;
+    const willShow = inp.type === 'password';
+    inp.type = willShow ? 'text' : 'password';
+    if (btn) btn.textContent = willShow ? '🙈' : '👁️';
+}
+
+let _forgotPinTimerInterval = null;
+function _stopForgotPinTimer() {
+    if (_forgotPinTimerInterval) {
+        clearInterval(_forgotPinTimerInterval);
+        _forgotPinTimerInterval = null;
+    }
+}
+
+function _startForgotPinTimer(seconds) {
+    _stopForgotPinTimer();
+    const label = document.getElementById('forgotPinCountdown');
+    let rem = Math.max(0, Number(seconds) || 300);
+    function tick() {
+        const m = String(Math.floor(rem / 60)).padStart(2, '0');
+        const s = String(rem % 60).padStart(2, '0');
+        if (label) {
+            label.textContent = rem > 0 ? `${m}:${s}` : 'Expirado';
+            label.style.color = rem > 0 ? 'var(--cyan-neon)' : 'var(--red-neon)';
+        }
+        if (rem <= 0) {
+            _stopForgotPinTimer();
+            return;
+        }
+        rem--;
+    }
+    tick();
+    _forgotPinTimerInterval = setInterval(tick, 1000);
+}
+
 function switchAuthModalTab(tab) {
     const loginPane = document.getElementById('authLoginPane');
     const regPane = document.getElementById('authRegisterPane');
+    const forgotPane = document.getElementById('authForgotPane');
+    const tabsBar = document.getElementById('authModeTabs');
     const btnL = document.getElementById('tabBtnAuthLogin');
     const btnR = document.getElementById('tabBtnAuthRegister');
+    if (tabsBar) tabsBar.style.display = tab === 'forgot' ? 'none' : 'grid';
     if (loginPane) loginPane.style.display = tab === 'login' ? 'block' : 'none';
     if (regPane) regPane.style.display = tab === 'register' ? 'block' : 'none';
+    if (forgotPane) {
+        forgotPane.style.display = tab === 'forgot' ? 'block' : 'none';
+        if (tab === 'forgot') {
+            const lEmail = (document.getElementById('authLoginEmail')?.value || '').trim();
+            const fEmailEl = document.getElementById('forgotEmailInput');
+            if (fEmailEl && lEmail && lEmail.includes('@') && !fEmailEl.value) {
+                fEmailEl.value = lEmail;
+            }
+        }
+    }
     if (btnL) btnL.classList.toggle('active', tab === 'login');
     if (btnR) btnR.classList.toggle('active', tab === 'register');
 }
 
 function closeUserAuthModal() {
+    _stopForgotPinTimer();
     const modal = document.getElementById('userAuthModal');
     if (modal) modal.classList.remove('active');
+}
+
+function requestForgotPasswordPin() {
+    const emailEl = document.getElementById('forgotEmailInput');
+    const email = emailEl ? emailEl.value.trim() : '';
+    const btn = document.getElementById('btnSendForgotPin');
+
+    if (!isValidEmailAddress(email)) {
+        showToast('Ingresa un correo electrónico válido', 'error');
+        if (emailEl) emailEl.focus();
+        return;
+    }
+
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Enviando...'; }
+    google.script.run
+        .withSuccessHandler(r => {
+            if (btn) { btn.disabled = false; btn.textContent = '📨 Enviar PIN'; }
+            if (r && r.success) {
+                const pinStep = document.getElementById('forgotStepPin');
+                const passStep = document.getElementById('forgotStepNewPass');
+                if (pinStep) pinStep.style.display = 'block';
+                if (passStep) passStep.style.display = 'none';
+                window._forgotPinVerified = false;
+                _startForgotPinTimer(r.expiresInSeconds || 300);
+                showToast('PIN enviado a tu correo (válido por 5 minutos) ✉️', 'success');
+            } else {
+                showToast((r && r.message) || 'No se encontró una cuenta con ese correo', 'error');
+            }
+        })
+        .withFailureHandler(e => {
+            if (btn) { btn.disabled = false; btn.textContent = '📨 Enviar PIN'; }
+            showToast('Error: ' + e.message, 'error');
+        })
+        .solicitarPinRecuperacionPassword(email);
+}
+
+function verifyForgotPasswordPin() {
+    const email = (document.getElementById('forgotEmailInput')?.value || '').trim();
+    const codigo = (document.getElementById('forgotPinInput')?.value || '').trim();
+    const btn = document.getElementById('btnVerifyForgotPin');
+
+    if (!codigo || codigo.length < 4) {
+        showToast('Ingresa el código PIN de 6 dígitos enviado a tu correo', 'error');
+        return;
+    }
+
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Validando...'; }
+    google.script.run
+        .withSuccessHandler(r => {
+            if (btn) { btn.disabled = false; btn.textContent = '✅ VALIDAR PIN'; }
+            if (r && r.success) {
+                window._forgotPinVerified = true;
+                window._forgotVerifiedEmail = email;
+                window._forgotVerifiedPin = codigo;
+                const passStep = document.getElementById('forgotStepNewPass');
+                const emailInput = document.getElementById('forgotEmailInput');
+                const pinInput = document.getElementById('forgotPinInput');
+                if (emailInput) emailInput.readOnly = true;
+                if (pinInput) pinInput.readOnly = true;
+                if (passStep) passStep.style.display = 'block';
+                showToast('¡PIN correcto! Ahora escribe tu nueva contraseña 2 veces.', 'success');
+            } else {
+                window._forgotPinVerified = false;
+                showToast((r && r.message) || 'PIN incorrecto o expirado', 'error');
+            }
+        })
+        .withFailureHandler(e => {
+            if (btn) { btn.disabled = false; btn.textContent = '✅ VALIDAR PIN'; }
+            showToast('Error: ' + e.message, 'error');
+        })
+        .verificarPinRecuperacion(email, codigo);
+}
+
+function checkForgotPasswordsMatch() {
+    const p1 = document.getElementById('forgotNewPass')?.value || '';
+    const p2 = document.getElementById('forgotConfirmPass')?.value || '';
+    const hint = document.getElementById('forgotMatchHint');
+    if (!hint) return;
+    if (!p1 && !p2) {
+        hint.textContent = '';
+        return;
+    }
+    if (p1.length < 6) {
+        hint.textContent = '⚠️ Debe tener al menos 6 caracteres';
+        hint.style.color = 'var(--gold)';
+    } else if (!p2) {
+        hint.textContent = '✏️ Confirma escribiendo la contraseña por segunda vez';
+        hint.style.color = 'var(--text-secondary)';
+    } else if (p1 === p2) {
+        hint.textContent = '✅ Las contraseñas coinciden';
+        hint.style.color = 'var(--green-neon)';
+    } else {
+        hint.textContent = '❌ Las contraseñas no coinciden';
+        hint.style.color = 'var(--red-neon)';
+    }
+}
+
+function submitForgotPasswordReset() {
+    if (!window._forgotPinVerified) {
+        showToast('Primero valida el código PIN', 'error');
+        return;
+    }
+    const email = window._forgotVerifiedEmail || (document.getElementById('forgotEmailInput')?.value || '').trim();
+    const codigo = window._forgotVerifiedPin || (document.getElementById('forgotPinInput')?.value || '').trim();
+    const p1 = (document.getElementById('forgotNewPass')?.value || '').trim();
+    const p2 = (document.getElementById('forgotConfirmPass')?.value || '').trim();
+    const btn = document.getElementById('btnSaveForgotPass');
+
+    if (p1.length < 6) {
+        showToast('La nueva contraseña debe tener al menos 6 caracteres', 'error');
+        return;
+    }
+    if (p1 !== p2) {
+        showToast('Las contraseñas no coinciden. Revísalas usando el botón de previsualizar.', 'error');
+        return;
+    }
+
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Guardando...'; }
+    google.script.run
+        .withSuccessHandler(r => {
+            if (btn) { btn.disabled = false; btn.textContent = '💾 CAMBIAR CONTRASEÑA'; }
+            if (r && r.success) {
+                _stopForgotPinTimer();
+                window._forgotPinVerified = false;
+                showToast('¡Contraseña cambiada con éxito! Ya puedes iniciar sesión.', 'success');
+                const loginEmail = document.getElementById('authLoginEmail');
+                const loginPass = document.getElementById('authLoginPass');
+                if (loginEmail) loginEmail.value = email;
+                if (loginPass) loginPass.value = '';
+                switchAuthModalTab('login');
+            } else {
+                showToast((r && r.message) || 'No se pudo cambiar la contraseña', 'error');
+            }
+        })
+        .withFailureHandler(e => {
+            if (btn) { btn.disabled = false; btn.textContent = '💾 CAMBIAR CONTRASEÑA'; }
+            showToast('Error: ' + e.message, 'error');
+        })
+        .restablecerPasswordConPin(email, codigo, p1, p2);
 }
 
 function submitPasswordLogin() {
