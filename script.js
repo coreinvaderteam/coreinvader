@@ -182,6 +182,7 @@ function hideGlobalLoader() {
         cambiarRolUsuario: 'Actualizando rol...',
         eliminarUsuarioAdmin: 'Eliminando usuario...',
         setConfig: 'Guardando cambios...',
+        saveAllConfig: 'Guardando configuración...',
         crearNoticia: 'Publicando noticia...',
         editarNoticia: 'Guardando noticia...',
         eliminarNoticia: 'Eliminando noticia...',
@@ -502,6 +503,68 @@ function openTorneosFromBottomNav() {
     showSection(hasOpenTorneo ? 'torneo' : 'historial');
 }
 
+const DEFAULT_HERO_BANNER_URL = 'https://raw.githubusercontent.com/takerfifero-ui/coreinvader/refs/heads/main/BANNER%20COREINVADER.png';
+
+function _normalizeMediaImageUrl(rawUrl) {
+    const u = String(rawUrl || '').trim();
+    if (!u) return '';
+    const ghMatch = u.match(/^https?:\/\/github\.com\/([^\/]+)\/([^\/]+)\/blob\/(.+)$/i);
+    if (ghMatch) {
+        return `https://raw.githubusercontent.com/${ghMatch[1]}/${ghMatch[2]}/${ghMatch[3]}`;
+    }
+    const gdFileMatch = u.match(/^https?:\/\/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i);
+    if (gdFileMatch) {
+        return `https://lh3.googleusercontent.com/d/${gdFileMatch[1]}`;
+    }
+    const gdIdMatch = u.match(/^https?:\/\/drive\.google\.com\/(?:open|uc)\?[^#]*[?&]?id=([a-zA-Z0-9_-]+)/i);
+    if (gdIdMatch) {
+        return `https://lh3.googleusercontent.com/d/${gdIdMatch[1]}`;
+    }
+    return u;
+}
+
+function _applySiteConfig(config) {
+    if (!config) return;
+    if (config.siteName) {
+        document.title = config.siteName + ' — Mobile Legends Bang Bang';
+        const heroTitle = document.getElementById('heroTitle');
+        if (heroTitle) heroTitle.textContent = config.siteName.toUpperCase();
+        const footerLogo = document.getElementById('footerLogoText');
+        if (footerLogo) footerLogo.textContent = config.siteName.toUpperCase();
+    }
+    if (config.siteSubtitle) {
+        const sub = document.getElementById('heroSubtitle');
+        if (sub) sub.textContent = config.siteSubtitle;
+    }
+    if (config.heroTagline) {
+        const tag = document.getElementById('heroTagline');
+        if (tag) tag.textContent = config.heroTagline;
+    }
+
+    const normLogo = _normalizeMediaImageUrl(config.logoURL);
+    const resolvedLogo = (normLogo && normLogo.indexOf('Emblema%20c%C3%B3smico') === -1)
+        ? normLogo
+        : OFFICIAL_APP_LOGO_URL;
+    const emblem = document.getElementById('heroEmblemImg');
+    if (emblem) emblem.src = resolvedLogo;
+    const navLogo = document.getElementById('navLogoImg');
+    if (navLogo) navLogo.src = resolvedLogo;
+
+    const normBanner = _normalizeMediaImageUrl(config.bannerURL);
+    const resolvedBanner = normBanner || DEFAULT_HERO_BANNER_URL;
+    const img = document.getElementById('heroBannerImg');
+    if (img) img.src = resolvedBanner;
+
+    if (config.acercaDe) {
+        const txt = document.getElementById('acercaTexto');
+        if (txt) txt.textContent = config.acercaDe;
+    }
+    if (config.footerText) {
+        const fDesc = document.getElementById('footerDescText');
+        if (fDesc) fDesc.textContent = config.footerText;
+    }
+}
+
 // ---- DATOS INICIALES Y SINCRONIZACIÓN DE TORNEO ----
 function loadInitialData() {
     if (typeof google === 'undefined' || !google.script || !google.script.run) {
@@ -511,41 +574,7 @@ function loadInitialData() {
     // Cargar configuración
     google.script.run
         .withSuccessHandler(config => {
-            if (!config) return;
-            if (config.siteName) {
-                document.title = config.siteName + ' — Mobile Legends Bang Bang';
-                const heroTitle = document.getElementById('heroTitle');
-                if (heroTitle) heroTitle.textContent = config.siteName.toUpperCase();
-                const footerLogo = document.getElementById('footerLogoText');
-                if (footerLogo) footerLogo.textContent = config.siteName.toUpperCase();
-            }
-            if (config.siteSubtitle) {
-                const sub = document.getElementById('heroSubtitle');
-                if (sub) sub.textContent = config.siteSubtitle;
-            }
-            if (config.heroTagline) {
-                const tag = document.getElementById('heroTagline');
-                if (tag) tag.textContent = config.heroTagline;
-            }
-            const resolvedLogo = (config.logoURL && config.logoURL.indexOf('Emblema%20c%C3%B3smico') === -1)
-                ? config.logoURL
-                : OFFICIAL_APP_LOGO_URL;
-            const emblem = document.getElementById('heroEmblemImg');
-            if (emblem) emblem.src = resolvedLogo;
-            const navLogo = document.getElementById('navLogoImg');
-            if (navLogo) navLogo.src = resolvedLogo;
-            if (config.bannerURL) {
-                const img = document.getElementById('heroBannerImg');
-                if (img) img.src = config.bannerURL;
-            }
-            if (config.acercaDe) {
-                const txt = document.getElementById('acercaTexto');
-                if (txt) txt.textContent = config.acercaDe;
-            }
-            if (config.footerText) {
-                const fDesc = document.getElementById('footerDescText');
-                if (fDesc) fDesc.textContent = config.footerText;
-            }
+            _applySiteConfig(config);
         })
         .withFailureHandler(err => console.warn('Config warning:', err))
         .getAllConfig();
@@ -2565,6 +2594,50 @@ function responderClanSolicitud(rowIndex, nick, email, decision, btnEl) {
 }
 
 // ---- ADMIN CONFIG ----
+function previewConfigImages() {
+    const logoInp = document.getElementById('configLogoURL');
+    const logoImg = document.getElementById('configLogoPreview');
+    const logoStat = document.getElementById('configLogoStatus');
+    if (logoInp && logoImg) {
+        const u = _normalizeMediaImageUrl(logoInp.value);
+        if (!u) {
+            logoImg.style.display = 'none';
+            if (logoStat) logoStat.textContent = 'Se usará el logo oficial por defecto.';
+        } else {
+            logoImg.onload = () => {
+                logoImg.style.display = 'block';
+                if (logoStat) { logoStat.textContent = '✅ Imagen válida'; logoStat.style.color = 'var(--green-neon)'; }
+            };
+            logoImg.onerror = () => {
+                logoImg.style.display = 'none';
+                if (logoStat) { logoStat.textContent = '⚠️ No se pudo cargar la URL del logo (usa enlace directo a imagen)'; logoStat.style.color = 'var(--red-neon)'; }
+            };
+            logoImg.src = u;
+        }
+    }
+
+    const banInp = document.getElementById('configBannerURL');
+    const banImg = document.getElementById('configBannerPreview');
+    const banStat = document.getElementById('configBannerStatus');
+    if (banInp && banImg) {
+        const u = _normalizeMediaImageUrl(banInp.value);
+        if (!u) {
+            banImg.style.display = 'none';
+            if (banStat) banStat.textContent = 'Se usará el banner principal por defecto.';
+        } else {
+            banImg.onload = () => {
+                banImg.style.display = 'block';
+                if (banStat) { banStat.textContent = '✅ Banner válido'; banStat.style.color = 'var(--green-neon)'; }
+            };
+            banImg.onerror = () => {
+                banImg.style.display = 'none';
+                if (banStat) { banStat.textContent = '⚠️ No se pudo cargar la URL del banner (usa enlace directo a imagen)'; banStat.style.color = 'var(--red-neon)'; }
+            };
+            banImg.src = u;
+        }
+    }
+}
+
 function loadAdminConfig() {
     google.script.run
         .withSuccessHandler(config => {
@@ -2582,6 +2655,7 @@ function loadAdminConfig() {
                 const el = document.getElementById(id);
                 if (el) el.value = val;
             });
+            previewConfigImages();
         })
         .withFailureHandler(e => showToast('Error: ' + e.message, 'error'))
         .getAllConfig();
@@ -2589,37 +2663,44 @@ function loadAdminConfig() {
 
 function guardarConfig() {
     const siteName = document.getElementById('configSiteName').value.trim();
-    const bannerURL = document.getElementById('configBannerURL').value.trim();
+    const rawBanner = document.getElementById('configBannerURL').value.trim();
+    const bannerURL = _normalizeMediaImageUrl(rawBanner);
     const acercaDe = document.getElementById('configAcercaDe').value.trim();
 
-    // Opcionales nuevos
-    const siteSubtitle = document.getElementById('configSiteSubtitle') ? document.getElementById('configSiteSubtitle').value.trim() : null;
-    const heroTagline = document.getElementById('configHeroTagline') ? document.getElementById('configHeroTagline').value.trim() : null;
-    const logoURL = document.getElementById('configLogoURL') ? document.getElementById('configLogoURL').value.trim() : null;
-    const footerText = document.getElementById('configFooterText') ? document.getElementById('configFooterText').value.trim() : null;
+    const siteSubtitleEl = document.getElementById('configSiteSubtitle');
+    const heroTaglineEl = document.getElementById('configHeroTagline');
+    const logoURLEl = document.getElementById('configLogoURL');
+    const footerTextEl = document.getElementById('configFooterText');
 
-    const configs = [
-        { key: 'siteName', value: siteName },
-        { key: 'bannerURL', value: bannerURL },
-        { key: 'acercaDe', value: acercaDe }
-    ];
-    if (siteSubtitle !== null) configs.push({ key: 'siteSubtitle', value: siteSubtitle });
-    if (heroTagline !== null) configs.push({ key: 'heroTagline', value: heroTagline });
-    if (logoURL !== null) configs.push({ key: 'logoURL', value: logoURL });
-    if (footerText !== null) configs.push({ key: 'footerText', value: footerText });
-
-    let saved = 0;
-    function checkDone() {
-        saved++;
-        if (saved >= configs.length) {
-            showToast('Configuración guardada correctamente', 'success');
-            loadInitialData();
-        }
+    const payload = {
+        siteName: siteName,
+        bannerURL: bannerURL,
+        acercaDe: acercaDe
+    };
+    if (siteSubtitleEl) payload.siteSubtitle = siteSubtitleEl.value.trim();
+    if (heroTaglineEl) payload.heroTagline = heroTaglineEl.value.trim();
+    if (logoURLEl) {
+        payload.logoURL = _normalizeMediaImageUrl(logoURLEl.value.trim());
+        logoURLEl.value = payload.logoURL;
     }
+    if (document.getElementById('configBannerURL')) {
+        document.getElementById('configBannerURL').value = bannerURL;
+    }
+    if (footerTextEl) payload.footerText = footerTextEl.value.trim();
 
-    configs.forEach(c => {
-        google.script.run.withSuccessHandler(checkDone).setConfig(c.key, c.value);
-    });
+    google.script.run
+        .withSuccessHandler(r => {
+            if (r && r.success) {
+                if (r.config) _applySiteConfig(r.config);
+                else _applySiteConfig(payload);
+                previewConfigImages();
+                showToast('Configuración guardada y aplicada correctamente ✅', 'success');
+            } else {
+                showToast((r && r.message) || 'No se pudo guardar la configuración', 'error');
+            }
+        })
+        .withFailureHandler(e => showToast('Error al guardar configuración: ' + e.message, 'error'))
+        .saveAllConfig(payload);
 }
 
 // ---- MODAL DE EDICIÓN GENÉRICO ----
