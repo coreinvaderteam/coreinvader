@@ -61,6 +61,12 @@
                 </li>
                 <li><button type="button" class="nav-link-btn" data-section="chat" onclick="showSection('chat')">💬 Chat
                         Global</button></li>
+                <li id="navAndroidAppItem" style="display:none;">
+                    <button type="button" class="nav-link-btn" data-section="app-info"
+                        onclick="showSection('app-info')">📱 Acerca de la App <span id="androidUpdateNavBadge"
+                            class="badge badge-gold"
+                            style="display:none;margin-left:4px;font-size:0.68rem;">NUEVA</span></button>
+                </li>
                 <li id="navUserItem">
                     <button type="button" class="nav-user-btn" id="navUserBtn" onclick="handleNavUserClick()">
                         👤 Iniciar Sesión
@@ -238,71 +244,6 @@
                 <p>Lo más importante es disfrutar cada partida. ¡La diversión está en el centro de todo!</p>
             </div>
         </div>
-
-        <!-- SOLO APP ANDROID: SONIDO, VERSIÓN Y ACTUALIZACIONES GITHUB -->
-        <div id="androidAppInfoSection" class="android-update-wrap" style="display:none;">
-            <div class="card android-update-card">
-                <div class="android-update-header">
-                    <div>
-                        <span class="badge badge-cyan" style="margin-bottom:6px;display:inline-block;">📱 APP ANDROID OFICIAL</span>
-                        <h3 style="margin:0;color:var(--cyan-neon);font-family:'Orbitron',sans-serif;font-size:1.1rem;">
-                            Acerca de la App &amp; Actualizaciones
-                        </h3>
-                        <p id="androidAppVersionLabel" style="margin:4px 0 0;color:var(--text-secondary);font-size:0.9rem;">
-                            Versión instalada: cargando...
-                        </p>
-                    </div>
-                </div>
-
-                <div class="android-subcard">
-                    <div class="android-subcard-row">
-                        <div>
-                            <strong style="color:var(--text-primary);">🔊 Sonidos Futuristas de Interfaz</strong>
-                            <div id="androidSoundStatusLabel" style="font-size:0.84rem;color:var(--text-muted);margin-top:2px;">
-                                Activos al tocar botones y desplazarse.
-                            </div>
-                        </div>
-                        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                            <button type="button" class="btn btn-outline btn-sm" id="btnToggleAndroidSound" onclick="androidToggleSoundMute()">
-                                🔊 Silenciar
-                            </button>
-                            <button type="button" class="btn btn-primary btn-sm" id="btnTestAndroidSound" onclick="androidTestSound()">
-                                🎵 Probar
-                            </button>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="android-subcard">
-                    <strong style="color:var(--gold);display:block;margin-bottom:6px;">🚀 Actualizaciones desde GitHub</strong>
-                    <div id="androidUpdateStatusBox" style="font-size:0.9rem;color:var(--text-secondary);line-height:1.5;">
-                        Pulsa "Buscar actualización" para verificar si hay una versión más reciente disponible.
-                    </div>
-                    <div id="androidUpdateChangelog" class="android-changelog-box" style="display:none;"></div>
-
-                    <div id="androidUpdateProgressWrap" style="display:none;margin-top:12px;">
-                        <div class="android-progress-track">
-                            <div id="androidUpdateProgressBar" class="android-progress-fill" style="width:0%;"></div>
-                        </div>
-                        <div id="androidUpdateProgressText" style="font-size:0.82rem;color:var(--cyan-neon);margin-top:6px;">
-                            Preparando descarga...
-                        </div>
-                    </div>
-
-                    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;">
-                        <button type="button" class="btn btn-primary btn-sm" id="btnCheckAndroidUpdate" onclick="androidCheckUpdateManual()">
-                            🔍 Buscar actualización
-                        </button>
-                        <button type="button" class="btn btn-gold btn-sm" id="btnDownloadAndroidUpdate" style="display:none;" onclick="androidStartDownloadUpdate()">
-                            ⬇️ Descargar e instalar
-                        </button>
-                        <button type="button" class="btn btn-outline btn-sm" id="btnAndroidInstallPerm" style="display:none;border-color:var(--gold);color:var(--gold);" onclick="androidOpenInstallPermission()">
-                            🔓 Permitir instalar actualizaciones
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </div>
     </section>
 
     <!-- ============ SECTION: NOTICIAS ============ -->
@@ -434,6 +375,76 @@
                 <input type="text" class="form-control" id="chatInput" placeholder="Escribe tu mensaje..."
                     onkeypress="if(event.key==='Enter')sendChat()">
                 <button type="button" class="btn btn-primary" onclick="sendChat()">📤 Enviar</button>
+            </div>
+        </div>
+    </section>
+
+    <!-- ============ SECTION: ACERCA DE LA APP (SOLO ANDROID) ============ -->
+    <section id="sec-app-info" class="section section-hidden">
+        <h2 class="section-title">📱 ACERCA DE LA APP</h2>
+        <div class="section-line"></div>
+
+        <div id="androidAppInfoSection" class="android-update-wrap" style="margin-top:0;">
+            <div class="card android-update-card">
+                <div class="android-update-header">
+                    <div>
+                        <span class="badge badge-cyan" style="margin-bottom:6px;display:inline-block;">📱 APP ANDROID OFICIAL</span>
+                        <h3 style="margin:0;color:var(--cyan-neon);font-family:'Orbitron',sans-serif;font-size:1.1rem;">
+                            CoreInvaders Mobile &amp; Actualizaciones
+                        </h3>
+                        <p id="androidAppVersionLabel" style="margin:4px 0 0;color:var(--text-secondary);font-size:0.9rem;">
+                            Versión instalada: cargando...
+                        </p>
+                    </div>
+                </div>
+
+                <div class="android-subcard">
+                    <div class="android-subcard-row">
+                        <div>
+                            <strong style="color:var(--text-primary);">🔊 Sonidos Futuristas de Interfaz</strong>
+                            <div id="androidSoundStatusLabel" style="font-size:0.84rem;color:var(--text-muted);margin-top:2px;">
+                                Activos al tocar botones y desplazarse.
+                            </div>
+                        </div>
+                        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                            <button type="button" class="btn btn-outline btn-sm" id="btnToggleAndroidSound" onclick="androidToggleSoundMute()">
+                                🔊 Silenciar
+                            </button>
+                            <button type="button" class="btn btn-primary btn-sm" id="btnTestAndroidSound" onclick="androidTestSound()">
+                                🎵 Probar
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="android-subcard">
+                    <strong style="color:var(--gold);display:block;margin-bottom:6px;">🚀 Actualizaciones desde GitHub</strong>
+                    <div id="androidUpdateStatusBox" style="font-size:0.9rem;color:var(--text-secondary);line-height:1.5;">
+                        Pulsa "Buscar actualización" para verificar si hay una versión más reciente disponible.
+                    </div>
+                    <div id="androidUpdateChangelog" class="android-changelog-box" style="display:none;"></div>
+
+                    <div id="androidUpdateProgressWrap" style="display:none;margin-top:12px;">
+                        <div class="android-progress-track">
+                            <div id="androidUpdateProgressBar" class="android-progress-fill" style="width:0%;"></div>
+                        </div>
+                        <div id="androidUpdateProgressText" style="font-size:0.82rem;color:var(--cyan-neon);margin-top:6px;">
+                            Preparando descarga...
+                        </div>
+                    </div>
+
+                    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;">
+                        <button type="button" class="btn btn-primary btn-sm" id="btnCheckAndroidUpdate" onclick="androidCheckUpdateManual()">
+                            🔍 Buscar actualización
+                        </button>
+                        <button type="button" class="btn btn-gold btn-sm" id="btnDownloadAndroidUpdate" style="display:none;" onclick="androidStartDownloadUpdate()">
+                            ⬇️ Descargar e instalar
+                        </button>
+                        <button type="button" class="btn btn-outline btn-sm" id="btnAndroidInstallPerm" style="display:none;border-color:var(--gold);color:var(--gold);" onclick="androidOpenInstallPermission()">
+                            🔓 Permitir instalar actualizaciones
+                        </button>
+                    </div>
+                </div>
             </div>
         </div>
     </section>
