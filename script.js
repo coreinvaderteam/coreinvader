@@ -56,7 +56,32 @@ const GOOGLE_SCRIPT_API_URL = "https://script.google.com/macros/s/AKfycby4fH0H1G
 
                     const actionStr = String(prop);
                     const serializedArgs = JSON.stringify(args);
-                    const usePost = actionStr === 'saveAllConfig' || serializedArgs.length > 1200;
+                    const PROTECTED_ADMIN_ACTIONS = new Set([
+                        'crearTorneo', 'editarTorneo', 'cambiarEstadoTorneo', 'eliminarTorneo',
+                        'realizarSorteo', 'setModalidadClase1v1', 'asignarHoraPartido', 'setMatchResult',
+                        'eliminarFixture', 'enviarComunicadoTorneo', 'instalarTriggerRecordatorios',
+                        'crearNoticia', 'editarNoticia', 'eliminarNoticia', 'addBanner', 'toggleBanner',
+                        'deleteBanner', 'getClanRegistros', 'responderSolicitudClan', 'getUsuariosAdmin',
+                        'crearUsuarioModerador', 'cambiarRolUsuario', 'eliminarUsuarioAdmin',
+                        'saveAllConfig', 'setConfig', 'enviarNotificacionAdminApp'
+                    ]);
+                    let authToken = '';
+                    try {
+                        if (typeof currentUser !== 'undefined' && currentUser && currentUser.adminToken) {
+                            authToken = String(currentUser.adminToken);
+                        } else if (typeof adminInfo !== 'undefined' && adminInfo && adminInfo.adminToken) {
+                            authToken = String(adminInfo.adminToken);
+                        } else {
+                            const rawUser = localStorage.getItem('coreinvaders_user');
+                            if (rawUser) {
+                                const parsedUser = JSON.parse(rawUser);
+                                if (parsedUser && parsedUser.adminToken) authToken = String(parsedUser.adminToken);
+                            }
+                        }
+                    } catch (eTok) {}
+
+                    const isProtectedAction = PROTECTED_ADMIN_ACTIONS.has(actionStr);
+                    const usePost = isProtectedAction || actionStr === 'saveAllConfig' || serializedArgs.length > 1200;
 
                     const fetchPromise = usePost
                         ? fetch(GOOGLE_SCRIPT_API_URL, {
@@ -64,7 +89,11 @@ const GOOGLE_SCRIPT_API_URL = "https://script.google.com/macros/s/AKfycby4fH0H1G
                             mode: 'cors',
                             cache: 'no-store',
                             headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                            body: JSON.stringify({ action: actionStr, args: args })
+                            body: JSON.stringify({
+                                action: actionStr,
+                                args: args,
+                                authToken: isProtectedAction ? authToken : ''
+                            })
                         })
                         : (() => {
                             const params = new URLSearchParams();
@@ -87,7 +116,25 @@ const GOOGLE_SCRIPT_API_URL = "https://script.google.com/macros/s/AKfycby4fH0H1G
                         })
                         .then(data => {
                             if (data && data.error) {
+                                if (data.authRequired) {
+                                    try {
+                                        if (typeof currentUser !== 'undefined' && currentUser && currentUser.adminToken) {
+                                            delete currentUser.adminToken;
+                                            localStorage.setItem('coreinvaders_user', JSON.stringify(currentUser));
+                                        }
+                                        if (typeof adminInfo !== 'undefined' && adminInfo && adminInfo.adminToken) {
+                                            delete adminInfo.adminToken;
+                                        }
+                                    } catch (eClr) {}
+                                }
                                 onFailure(new Error(data.error));
+                                if (data.authRequired && typeof openUserAuthModal === 'function') {
+                                    openUserAuthModal(() => {
+                                        if (typeof isAdmin !== 'undefined' && isAdmin && typeof showSection === 'function') {
+                                            showSection('admin');
+                                        }
+                                    }, 'login');
+                                }
                             } else {
                                 onSuccess(data);
                             }
@@ -2286,8 +2333,15 @@ function openLoginModal() {
     closeMobileMenu();
     if (currentUser) {
         _syncAdminRoleFromUser(currentUser);
-        if (isAdmin) {
+        if (isAdmin && currentUser.adminToken) {
             showSection('admin');
+            return;
+        }
+        if (isAdmin && !currentUser.adminToken) {
+            showToast('Por seguridad, inicia sesión para validar tu acceso administrativo.', 'info');
+            openUserAuthModal(() => {
+                if (isAdmin) showSection('admin');
+            }, 'login');
             return;
         }
         showToast('Tu cuenta no tiene rol de Moderador o Administrador', 'info');
@@ -4308,13 +4362,22 @@ function restoreUserSession() {
         google.script.run
             .withSuccessHandler(r => {
                 if (r && r.success && r.user) {
-                    currentUser = r.user;
-                    _syncAdminRoleFromUser(r.user);
-                    try { localStorage.setItem('coreinvaders_user', JSON.stringify(r.user)); } catch (ex) { }
+                    const prevToken = (currentUser && currentUser.adminToken) ? String(currentUser.adminToken) : '';
+                    const refreshed = Object.assign({}, r.user);
+                    const refRol = refreshed.rol ? String(refreshed.rol).trim().toLowerCase() : 'usuario';
+                    if (!refreshed.adminToken && prevToken && (refRol === 'admin' || refRol === 'moderador')) {
+                        refreshed.adminToken = prevToken;
+                    }
+                    if (refRol !== 'admin' && refRol !== 'moderador') {
+                        delete refreshed.adminToken;
+                    }
+                    currentUser = refreshed;
+                    _syncAdminRoleFromUser(refreshed);
+                    try { localStorage.setItem('coreinvaders_user', JSON.stringify(refreshed)); } catch (ex) { }
                     updateUserNavUI();
                     try {
                         if (window.CoreAndroid && typeof window.CoreAndroid.onUserSessionUpdated === 'function') {
-                            window.CoreAndroid.onUserSessionUpdated(JSON.stringify(r.user));
+                            window.CoreAndroid.onUserSessionUpdated(JSON.stringify(refreshed));
                         }
                     } catch (eBridge) { }
                 }
@@ -4324,15 +4387,24 @@ function restoreUserSession() {
 }
 
 function saveUserSession(user) {
-    currentUser = user;
-    _syncAdminRoleFromUser(user);
+    const prevToken = (currentUser && currentUser.adminToken) ? String(currentUser.adminToken) : '';
+    const nextUser = Object.assign({}, user || {});
+    const nextRol = nextUser.rol ? String(nextUser.rol).trim().toLowerCase() : 'usuario';
+    if (!nextUser.adminToken && prevToken && (nextRol === 'admin' || nextRol === 'moderador')) {
+        nextUser.adminToken = prevToken;
+    }
+    if (nextRol !== 'admin' && nextRol !== 'moderador') {
+        delete nextUser.adminToken;
+    }
+    currentUser = nextUser;
+    _syncAdminRoleFromUser(nextUser);
     try {
-        localStorage.setItem('coreinvaders_user', JSON.stringify(user));
+        localStorage.setItem('coreinvaders_user', JSON.stringify(nextUser));
     } catch (e) { }
     updateUserNavUI();
     try {
         if (window.CoreAndroid && typeof window.CoreAndroid.onUserSessionUpdated === 'function') {
-            window.CoreAndroid.onUserSessionUpdated(JSON.stringify(user));
+            window.CoreAndroid.onUserSessionUpdated(JSON.stringify(nextUser));
         }
     } catch (eBridge) { }
 }
