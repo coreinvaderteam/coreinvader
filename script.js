@@ -418,9 +418,9 @@ function androidTestSound() {
 
 function _initAndroidAboutAndUpdater() {
     if (!_isAndroidAppContext()) return;
-    const navAcercaBtn = document.querySelector('.nav-link-btn[data-section="acerca"]');
-    if (navAcercaBtn) {
-        navAcercaBtn.innerHTML = '📱 Acerca de / Actualizar <span id="androidUpdateNavBadge" class="badge badge-gold" style="display:none;margin-left:4px;font-size:0.68rem;">NUEVA</span>';
+    const navAppItem = document.getElementById('navAndroidAppItem');
+    if (navAppItem) {
+        navAppItem.style.display = '';
     }
     _refreshAndroidAppInfoUI();
 
@@ -719,7 +719,7 @@ function showSection(section) {
     // Cargas específicas por sección
     try {
         if (section === 'chat') loadChat();
-        else if (section === 'acerca') _refreshAndroidAppInfoUI();
+        else if (section === 'app-info') _refreshAndroidAppInfoUI();
         else if (section === 'historial') loadHistorial();
         else if (section === 'noticias') loadNoticias();
         else if (section === 'torneo') loadTorneoRegistro();
