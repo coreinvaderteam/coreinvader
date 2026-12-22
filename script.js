@@ -415,7 +415,8 @@ function showToast(message, type = 'info') {
     }, 3500);
 }
 
-const OFFICIAL_APP_LOGO_URL = 'https://raw.githubusercontent.com/takerfifero-ui/coreinvader/refs/heads/main/Emblema%20ne%C3%B3n%20del%20invasor%20encapuchado.png';
+let _activeSiteLogoUrl = '';
+let _activeSiteBannerUrl = '';
 
 // ---- NAVEGACIÓN ENTRE SECCIONES ----
 function showSection(section) {
@@ -528,7 +529,6 @@ function openTorneosFromBottomNav() {
 }
 
 const SITE_CONFIG_CACHE_KEY = 'coreinvaders_site_config';
-const DEFAULT_HERO_BANNER_URL = 'https://raw.githubusercontent.com/takerfifero-ui/coreinvader/refs/heads/main/BANNER%20COREINVADER.png';
 
 function _normalizeMediaImageUrl(rawUrl) {
     const u = String(rawUrl || '').trim();
@@ -548,24 +548,25 @@ function _normalizeMediaImageUrl(rawUrl) {
     return u;
 }
 
-function _applyImgSrcStrict(imgEl, configuredUrl, fallbackUrl, labelForError) {
+function _applyImgSrcStrict(imgEl, configuredUrl, labelForError) {
     if (!imgEl) return;
-    const targetUrl = configuredUrl || fallbackUrl;
-    if (!targetUrl) return;
+    if (!configuredUrl) {
+        imgEl.onload = null;
+        imgEl.onerror = null;
+        imgEl.removeAttribute('src');
+        imgEl.style.visibility = 'hidden';
+        return;
+    }
     imgEl.onload = () => {
         imgEl.style.visibility = 'visible';
     };
     imgEl.onerror = () => {
-        if (configuredUrl && fallbackUrl && imgEl.dataset.fallbackUsed !== configuredUrl) {
-            imgEl.dataset.fallbackUsed = configuredUrl;
-            imgEl.src = fallbackUrl;
-            if (isAdmin && labelForError) {
-                showToast(`No se pudo cargar la imagen de ${labelForError} desde la URL configurada.`, 'error');
-            }
+        imgEl.style.visibility = 'hidden';
+        if (isAdmin && labelForError) {
+            showToast(`No se pudo cargar la imagen de ${labelForError} desde la URL configurada.`, 'error');
         }
     };
-    imgEl.dataset.fallbackUsed = '';
-    imgEl.src = targetUrl;
+    imgEl.src = configuredUrl;
     imgEl.style.visibility = 'visible';
 }
 
@@ -593,11 +594,13 @@ function _applySiteConfig(config, persistCache = true) {
     }
 
     const normLogo = _normalizeMediaImageUrl(config.logoURL);
-    _applyImgSrcStrict(document.getElementById('heroEmblemImg'), normLogo, OFFICIAL_APP_LOGO_URL, 'Logo');
-    _applyImgSrcStrict(document.getElementById('navLogoImg'), normLogo, OFFICIAL_APP_LOGO_URL, '');
+    _activeSiteLogoUrl = normLogo;
+    _applyImgSrcStrict(document.getElementById('heroEmblemImg'), normLogo, 'Logo');
+    _applyImgSrcStrict(document.getElementById('navLogoImg'), normLogo, '');
 
     const normBanner = _normalizeMediaImageUrl(config.bannerURL);
-    _applyImgSrcStrict(document.getElementById('heroBannerImg'), normBanner, DEFAULT_HERO_BANNER_URL, 'Banner Principal');
+    _activeSiteBannerUrl = normBanner;
+    _applyImgSrcStrict(document.getElementById('heroBannerImg'), normBanner, 'Banner Principal');
 
     if (config.acercaDe) {
         const txt = document.getElementById('acercaTexto');
@@ -2656,7 +2659,7 @@ function previewConfigImages() {
         const u = _normalizeMediaImageUrl(logoInp.value);
         if (!u) {
             logoImg.style.display = 'none';
-            if (logoStat) logoStat.textContent = 'Se usará el logo oficial por defecto.';
+            if (logoStat) { logoStat.textContent = 'Sin URL configurada.'; logoStat.style.color = 'var(--text-muted)'; }
         } else {
             logoImg.onload = () => {
                 logoImg.style.display = 'block';
@@ -2677,7 +2680,7 @@ function previewConfigImages() {
         const u = _normalizeMediaImageUrl(banInp.value);
         if (!u) {
             banImg.style.display = 'none';
-            if (banStat) banStat.textContent = 'Se usará el banner principal por defecto.';
+            if (banStat) { banStat.textContent = 'Sin URL configurada.'; banStat.style.color = 'var(--text-muted)'; }
         } else {
             banImg.onload = () => {
                 banImg.style.display = 'block';
@@ -4185,9 +4188,13 @@ function openUserAuthModal(afterAuthCb, defaultTab) {
     const content = document.getElementById('userAuthModalContent');
     if (!modal || !content) return;
 
+    const authModalLogoHtml = _activeSiteLogoUrl
+        ? `<img src="${escapeHtml(_activeSiteLogoUrl)}" alt="CoreInvaders" style="width:54px;height:54px;border-radius:50%;border:2px solid var(--cyan-neon);object-fit:cover;margin-bottom:8px;">`
+        : '';
+
     content.innerHTML = `
         <div style="text-align:center;margin-bottom:12px;">
-            <img src="${OFFICIAL_APP_LOGO_URL}" alt="CoreInvaders" style="width:54px;height:54px;border-radius:50%;border:2px solid var(--cyan-neon);object-fit:cover;margin-bottom:8px;">
+            ${authModalLogoHtml}
             <h2 style="font-family:'Orbitron';color:var(--cyan-neon);font-size:1.15rem;margin:0 0 4px;">
                 🎮 ACCESO COREINVADERS
             </h2>
