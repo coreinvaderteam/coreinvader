@@ -304,27 +304,275 @@ function _initAndroidUiSounds() {
     if (window.__androidSoundsBound) return;
     window.__androidSoundsBound = true;
 
+    let lastClickSoundAt = 0;
     document.addEventListener('click', ev => {
         const clickable = ev.target && ev.target.closest
-            ? ev.target.closest('button, a, .btn, .nav-link-btn, .bottom-nav-btn, .admin-nav-item, .tournament-card, .news-card, .player-picker-row, .auth-mode-tab, .password-eye-btn, .forgot-link-btn, select, label.notif-user-check-item')
+            ? ev.target.closest('button, a, [role="button"], [onclick], .btn, .nav-link-btn, .bottom-nav-btn, .admin-nav-item, .tournament-card, .news-card, .player-picker-row, .auth-mode-tab, .password-eye-btn, .forgot-link-btn, select, input[type="checkbox"], input[type="radio"], label')
             : null;
         if (clickable) {
-            _playAndroidSound('click');
+            const now = Date.now();
+            if (now - lastClickSoundAt > 55) {
+                lastClickSoundAt = now;
+                _playAndroidSound('click');
+            }
         }
     }, true);
 
     let lastScrollSoundAt = 0;
-    let lastScrollY = window.scrollY || 0;
-    window.addEventListener('scroll', () => {
+    let lastWindowScrollY = window.scrollY || 0;
+    const scrollPositions = typeof WeakMap === 'function' ? new WeakMap() : null;
+
+    document.addEventListener('scroll', ev => {
         const now = Date.now();
-        const currY = window.scrollY || 0;
-        if (now - lastScrollSoundAt > 420 && Math.abs(currY - lastScrollY) > 130) {
+        if (now - lastScrollSoundAt < 280) return;
+
+        let movedEnough = false;
+        const target = ev.target;
+        if (!target || target === document || target === document.documentElement || target === document.body) {
+            const currY = window.scrollY || document.documentElement.scrollTop || 0;
+            if (Math.abs(currY - lastWindowScrollY) > 75) {
+                lastWindowScrollY = currY;
+                movedEnough = true;
+            }
+        } else if (scrollPositions && target instanceof Element) {
+            const prev = scrollPositions.get(target) || { top: 0, left: 0 };
+            const top = target.scrollTop || 0;
+            const left = target.scrollLeft || 0;
+            if (Math.abs(top - prev.top) > 75 || Math.abs(left - prev.left) > 75) {
+                scrollPositions.set(target, { top, left });
+                movedEnough = true;
+            }
+        }
+
+        if (movedEnough) {
             lastScrollSoundAt = now;
-            lastScrollY = currY;
             _playAndroidSound('scroll');
         }
-    }, { passive: true });
+    }, { capture: true, passive: true });
 }
+
+// ---- SOLO APP ANDROID: ACERCA DE, SONIDO Y ACTUALIZACIONES ----
+let _androidPendingApkUrl = '';
+let _androidManualCheckPending = false;
+
+function _isAndroidAppContext() {
+    return Boolean(window.CoreAndroid && typeof window.CoreAndroid.getAppVersionInfo === 'function');
+}
+
+function _refreshAndroidAppInfoUI() {
+    if (!_isAndroidAppContext()) return;
+    const wrap = document.getElementById('androidAppInfoSection');
+    if (wrap) wrap.style.display = 'block';
+
+    try {
+        const info = JSON.parse(window.CoreAndroid.getAppVersionInfo() || '{}');
+        const verLabel = document.getElementById('androidAppVersionLabel');
+        if (verLabel) {
+            verLabel.textContent = `Versión instalada: v${info.versionName || '1.0'} (Compilación #${info.versionCode || 1})`;
+        }
+        const permBtn = document.getElementById('btnAndroidInstallPerm');
+        if (permBtn && info.canInstallPackages) {
+            permBtn.style.display = 'none';
+        }
+    } catch (e) {}
+
+    _syncAndroidSoundButtons();
+}
+
+function _syncAndroidSoundButtons() {
+    if (!window.CoreAndroid || typeof window.CoreAndroid.isSoundMuted !== 'function') return;
+    try {
+        const muted = Boolean(window.CoreAndroid.isSoundMuted());
+        const statusLbl = document.getElementById('androidSoundStatusLabel');
+        const toggleBtn = document.getElementById('btnToggleAndroidSound');
+        if (statusLbl) {
+            statusLbl.textContent = muted
+                ? 'Sonidos silenciados actualmente.'
+                : 'Sonidos futuristas activos al tocar botones y desplazarse.';
+        }
+        if (toggleBtn) {
+            toggleBtn.textContent = muted ? '🔇 Activar sonido' : '🔊 Silenciar';
+        }
+    } catch (e) {}
+}
+
+function androidToggleSoundMute() {
+    if (!window.CoreAndroid || typeof window.CoreAndroid.setSoundMuted !== 'function') return;
+    try {
+        const current = Boolean(window.CoreAndroid.isSoundMuted());
+        window.CoreAndroid.setSoundMuted(!current);
+        _syncAndroidSoundButtons();
+    } catch (e) {}
+}
+
+function androidTestSound() {
+    if (!window.CoreAndroid) return;
+    try {
+        if (typeof window.CoreAndroid.isSoundMuted === 'function' && window.CoreAndroid.isSoundMuted()) {
+            showToast('Activa primero el sonido para probarlo.', 'info');
+            return;
+        }
+        _playAndroidSound('success');
+    } catch (e) {}
+}
+
+function _initAndroidAboutAndUpdater() {
+    if (!_isAndroidAppContext()) return;
+    const navAcercaBtn = document.querySelector('.nav-link-btn[data-section="acerca"]');
+    if (navAcercaBtn) {
+        navAcercaBtn.innerHTML = '📱 Acerca de / Actualizar <span id="androidUpdateNavBadge" class="badge badge-gold" style="display:none;margin-left:4px;font-size:0.68rem;">NUEVA</span>';
+    }
+    _refreshAndroidAppInfoUI();
+
+    // Comprobación silenciosa inicial después de cargar
+    setTimeout(() => {
+        try {
+            if (_isAndroidAppContext() && typeof window.CoreAndroid.checkForAppUpdate === 'function') {
+                _androidManualCheckPending = false;
+                window.CoreAndroid.checkForAppUpdate();
+            }
+        } catch (e) {}
+    }, 1800);
+}
+
+function androidCheckUpdateManual() {
+    if (!_isAndroidAppContext()) return;
+    const statusBox = document.getElementById('androidUpdateStatusBox');
+    const btnCheck = document.getElementById('btnCheckAndroidUpdate');
+    if (statusBox) statusBox.textContent = 'Consultando última versión en GitHub...';
+    if (btnCheck) btnCheck.disabled = true;
+    _androidManualCheckPending = true;
+    try {
+        window.CoreAndroid.checkForAppUpdate();
+    } catch (e) {
+        if (btnCheck) btnCheck.disabled = false;
+    }
+}
+
+function androidStartDownloadUpdate() {
+    if (!_isAndroidAppContext()) return;
+    const progWrap = document.getElementById('androidUpdateProgressWrap');
+    const progBar = document.getElementById('androidUpdateProgressBar');
+    const progText = document.getElementById('androidUpdateProgressText');
+    const btnDl = document.getElementById('btnDownloadAndroidUpdate');
+    const btnCheck = document.getElementById('btnCheckAndroidUpdate');
+
+    if (progWrap) progWrap.style.display = 'block';
+    if (progBar) progBar.style.width = '5%';
+    if (progText) progText.textContent = 'Conectando con GitHub para descargar actualización...';
+    if (btnDl) btnDl.disabled = true;
+    if (btnCheck) btnCheck.disabled = true;
+
+    try {
+        window.CoreAndroid.downloadAndInstallUpdate(_androidPendingApkUrl || '');
+    } catch (e) {
+        if (btnDl) btnDl.disabled = false;
+        if (btnCheck) btnCheck.disabled = false;
+        showToast('No se pudo iniciar la descarga.', 'error');
+    }
+}
+
+function androidOpenInstallPermission() {
+    if (!_isAndroidAppContext()) return;
+    try {
+        window.CoreAndroid.openInstallUnknownAppsSettings();
+    } catch (e) {}
+}
+
+window.onAndroidUpdateCheckResult = function (res) {
+    const btnCheck = document.getElementById('btnCheckAndroidUpdate');
+    const statusBox = document.getElementById('androidUpdateStatusBox');
+    const changelogBox = document.getElementById('androidUpdateChangelog');
+    const btnDl = document.getElementById('btnDownloadAndroidUpdate');
+    const navBadge = document.getElementById('androidUpdateNavBadge');
+    if (btnCheck) btnCheck.disabled = false;
+    if (!res) return;
+
+    const wasManual = _androidManualCheckPending;
+    _androidManualCheckPending = false;
+
+    if (!res.success) {
+        if (statusBox && wasManual) {
+            statusBox.innerHTML = `<span style="color:var(--red-neon);">⚠️ ${escapeHtml(res.error || 'No se pudo verificar actualizaciones.')}</span>`;
+        }
+        return;
+    }
+
+    if (res.hasUpdate) {
+        _androidPendingApkUrl = res.apkUrl || '';
+        if (navBadge) navBadge.style.display = 'inline-block';
+        if (statusBox) {
+            statusBox.innerHTML = `<span style="color:var(--gold);font-weight:700;">✨ Nueva versión disponible: v${escapeHtml(res.remoteVersionName)} (Compilación #${res.remoteVersionCode})</span><br><span style="font-size:0.84rem;">Tu versión actual es v${escapeHtml(res.currentVersionName)} (#${res.currentVersionCode}).</span>`;
+        }
+        if (changelogBox) {
+            changelogBox.style.display = res.changelog ? 'block' : 'none';
+            changelogBox.textContent = res.changelog ? ('Novedades: ' + res.changelog) : '';
+        }
+        if (btnDl) {
+            btnDl.style.display = 'inline-flex';
+            btnDl.textContent = `⬇️ Descargar e instalar v${res.remoteVersionName}`;
+            btnDl.disabled = false;
+        }
+        if (wasManual) {
+            showToast(`Nueva versión v${res.remoteVersionName} disponible`, 'info');
+        }
+    } else {
+        if (navBadge) navBadge.style.display = 'none';
+        if (changelogBox) changelogBox.style.display = 'none';
+        if (btnDl) btnDl.style.display = 'none';
+        if (statusBox) {
+            statusBox.innerHTML = `<span style="color:var(--green-neon);font-weight:700;">✅ Tu app ya está actualizada (v${escapeHtml(res.currentVersionName)}).</span>`;
+        }
+        if (wasManual) {
+            showToast('Ya tienes la última versión instalada ✅', 'success');
+        }
+    }
+};
+
+window.onAndroidUpdateProgress = function (pct, msg) {
+    const progWrap = document.getElementById('androidUpdateProgressWrap');
+    const progBar = document.getElementById('androidUpdateProgressBar');
+    const progText = document.getElementById('androidUpdateProgressText');
+    if (progWrap) progWrap.style.display = 'block';
+    if (progBar && typeof pct === 'number' && pct >= 0) {
+        progBar.style.width = Math.min(100, Math.max(4, pct)) + '%';
+    }
+    if (progText && msg) progText.textContent = msg;
+};
+
+window.onAndroidUpdateFinished = function (state, launched, msg) {
+    const btnDl = document.getElementById('btnDownloadAndroidUpdate');
+    const btnCheck = document.getElementById('btnCheckAndroidUpdate');
+    const btnPerm = document.getElementById('btnAndroidInstallPerm');
+    const statusBox = document.getElementById('androidUpdateStatusBox');
+    const progText = document.getElementById('androidUpdateProgressText');
+
+    if (btnDl) btnDl.disabled = false;
+    if (btnCheck) btnCheck.disabled = false;
+
+    if (state === 'ready') {
+        if (progText) progText.textContent = 'Descarga completa. Abriendo instalador de Android...';
+        showToast('Actualización lista para instalar 🚀', 'success');
+    } else if (state === 'needs_permission') {
+        if (btnPerm) btnPerm.style.display = 'inline-flex';
+        if (statusBox) {
+            statusBox.innerHTML = `<span style="color:var(--gold);font-weight:700;">🔓 Descarga completa. Falta el permiso de instalación:</span><br><span>Pulsa "Permitir instalar actualizaciones", activa la casilla para CoreInvaders y regresa aquí.</span>`;
+        }
+        if (progText) progText.textContent = 'Esperando permiso "Instalar apps desconocidas"...';
+        showToast('Activa el permiso para instalar actualizaciones', 'info');
+    } else {
+        if (statusBox) {
+            statusBox.innerHTML = `<span style="color:var(--red-neon);">❌ ${escapeHtml(msg || 'Error al descargar actualización.')}</span>`;
+        }
+        if (progText) progText.textContent = msg || 'Error en la descarga.';
+        showToast(msg || 'Error al descargar actualización', 'error');
+    }
+};
+
+window.onAndroidInstallPermissionUpdated = function (granted) {
+    const btnPerm = document.getElementById('btnAndroidInstallPerm');
+    if (btnPerm) btnPerm.style.display = granted ? 'none' : btnPerm.style.display;
+};
 
 // ---- INICIALIZACIÓN INMEDIATA ----
 function initApp() {
@@ -338,6 +586,7 @@ function initApp() {
     } catch (eCfg) {}
     _syncMobileDrawerPortal();
     _initAndroidUiSounds();
+    _initAndroidAboutAndUpdater();
     window.addEventListener('resize', _syncMobileDrawerPortal);
     try {
         createParticles();
@@ -470,6 +719,7 @@ function showSection(section) {
     // Cargas específicas por sección
     try {
         if (section === 'chat') loadChat();
+        else if (section === 'acerca') _refreshAndroidAppInfoUI();
         else if (section === 'historial') loadHistorial();
         else if (section === 'noticias') loadNoticias();
         else if (section === 'torneo') loadTorneoRegistro();
