@@ -1,6 +1,6 @@
 {
-  "versionCode": 2,
-  "versionName": "1.1",
-  "changelog": "Sonidos futuristas corregidos con SoundPool, carga dinámica del logo configurado y sistema de actualización directa desde GitHub.",
+  "versionCode": 3,
+  "versionName": "1.2",
+  "changelog": "Mejora en el apartado visual y sonidos.",
   "apkUrl": "https://raw.githubusercontent.com/coreinvaderteam/coreinvader/main/CoreInvaders.apk"
 }
