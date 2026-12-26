@@ -1,6 +1,6 @@
 {
-  "versionCode": 4,
-  "versionName": "1.3",
-  "changelog": "Blindaje de seguridad con token administrativo para Web y Android, y corrección anti-duplicados de usuarios.",
+  "versionCode": 5,
+  "versionName": "1.4",
+  "changelog": "Registro 1 vs 1 directo sin PIN (solo usuarios con cuenta, datos completos e ID único) manteniendo todas las notificaciones por correo y app.",
   "apkUrl": "https://raw.githubusercontent.com/coreinvaderteam/coreinvader/main/CoreInvaders.apk"
 }
