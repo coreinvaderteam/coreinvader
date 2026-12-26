@@ -1324,7 +1324,7 @@ function loadTorneoRegistro() {
         renderAuthGate(
             'torneoAuthGate',
             '🔒 INICIA SESIÓN PARA INSCRIBIRTE A UN TORNEO',
-            'Para registrarte en los torneos de CoreInvaders necesitas iniciar sesión con tu cuenta de Google o verificar otro correo electrónico.',
+            'Para registrarte en los torneos de CoreInvaders necesitas iniciar sesión con tu cuenta registrada.',
             () => loadTorneoRegistro()
         );
         return;
@@ -1424,6 +1424,7 @@ function renderTorneoForm(torneo) {
     const uEmail = (currentUser && !isBootstrapAdmin && String(currentUser.email || '').includes('@')) ? escapeHtml(currentUser.email || '') : '';
 
     if (tipo === '1v1') {
+        const emailReadonlyAttr = uEmail ? 'readonly' : '';
         return `
       <div class="mt-20">
         <div class="form-group">
@@ -1435,7 +1436,7 @@ function renderTorneoForm(torneo) {
           <input type="text" class="form-control" id="reg-nick-${torneo.id}" placeholder="Tu nick en Mobile Legends" value="${uNick}">
         </div>
         <div class="form-group">
-          <label>ID del Juego</label>
+          <label>🆔 ID del Juego (Obligatorio y único)</label>
           <input type="text" class="form-control" id="reg-gameid-${torneo.id}" placeholder="Ej: 123456789 (1234)" value="${uGameId}">
         </div>
         <div class="form-group">
@@ -1443,8 +1444,8 @@ function renderTorneoForm(torneo) {
           <input type="tel" class="form-control" id="reg-tel-${torneo.id}" placeholder="Ej: +51 987654321 (con WhatsApp activo)" value="${uTel}">
         </div>
         <div class="form-group">
-          <label>📧 Correo Electrónico <span style="color:var(--gold);">(para recibir notificaciones del torneo)</span></label>
-          <input type="email" class="form-control email-field" id="reg-email-${torneo.id}" placeholder="tucorreo@gmail.com" value="${uEmail}">
+          <label>📧 Correo Electrónico de tu Cuenta <span style="color:var(--gold);">(para recibir notificaciones del torneo)</span></label>
+          <input type="email" class="form-control email-field" id="reg-email-${torneo.id}" placeholder="tucorreo@gmail.com" value="${uEmail}" ${emailReadonlyAttr}>
         </div>
         <button type="button" class="btn btn-gold" style="width:100%;font-size:1.05rem;" onclick="submitRegistro1v1('${torneo.id}')">
           ⚡ COMPLETAR REGISTRO INDIVIDUAL (1 vs 1)
@@ -2053,6 +2054,12 @@ function startEmailPinVerificationFlow(payload) {
 }
 
 function submitRegistro1v1(torneoId) {
+    if (!currentUser || !currentUser.email) {
+        showToast('Debes iniciar sesión con tu cuenta para inscribirte en el torneo', 'error');
+        openUserAuthModal(() => loadTorneoRegistro());
+        return;
+    }
+
     const nombre = document.getElementById(`reg-nombre-${torneoId}`).value.trim();
     const nick = document.getElementById(`reg-nick-${torneoId}`).value.trim();
     const rawGameId = document.getElementById(`reg-gameid-${torneoId}`).value.trim();
@@ -2076,25 +2083,48 @@ function submitRegistro1v1(torneoId) {
     }
 
     const emailEl = document.getElementById(`reg-email-${torneoId}`);
-    const email = emailEl ? emailEl.value.trim() : '';
+    const email = (emailEl ? emailEl.value.trim() : '') || String(currentUser.email || '').trim();
 
     if (!isValidEmailAddress(email)) {
-        showToast('Ingresa un correo electrónico válido (debe contener @ y dominio, ej: tucorreo@gmail.com)', 'error');
+        showToast('Tu cuenta debe tener un correo electrónico válido (ej: tucorreo@gmail.com)', 'error');
         return;
     }
 
     const lider = { nombre, nick, gameId, telefono, email };
-    startEmailPinVerificationFlow({
-        torneoId,
-        teamName: '',
-        tipo: '1v1',
-        lider,
-        miembros: [lider],
-        telefono,
-        email,
-        suplentes: [],
-        items: [{ id: 'main', label: nick, email, inputId: `reg-email-${torneoId}` }]
-    });
+    google.script.run
+        .withSuccessHandler(r => {
+            if (r && r.success) {
+                let updatedSession = false;
+                if (!currentUser.gameId) {
+                    currentUser.gameId = gameId;
+                    updatedSession = true;
+                }
+                if (!currentUser.telefono) {
+                    currentUser.telefono = telefono;
+                    updatedSession = true;
+                }
+                if (updatedSession) saveUserSession(currentUser);
+
+                showToast(`¡Registro 1 vs 1 exitoso! Cupos restantes: ${r.cuposRestantes} — Revisa tu correo y notificaciones ✉️`, 'success');
+                loadTorneoRegistro();
+                loadHistorial();
+                loadInitialData();
+            } else {
+                showToast((r && r.message) || 'No se pudo completar tu registro', 'error');
+            }
+        })
+        .withFailureHandler(e => showToast('Error: ' + e.message, 'error'))
+        .registrarEnTorneo(
+            torneoId,
+            '',
+            '1v1',
+            lider,
+            [lider],
+            telefono,
+            email,
+            [],
+            {}
+        );
 }
 
 function submitRegistroTeam(torneoId, tipo) {
